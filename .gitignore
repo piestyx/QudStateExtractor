@@ -1,0 +1,19 @@
+# OS / editor 
+.DS_Store
+.idea/
+.vscode/
+
+# Environment variables
+.env
+
+# Shared objects (inc. Windows DLLs)
+*.dll
+*.so
+*.so.*
+*.dylib
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
