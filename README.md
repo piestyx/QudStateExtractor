@@ -37,6 +37,18 @@ All Unity logging is routed through `core/Log.cs`:
 
 This keeps normal gameplay logs quiet while preserving warnings/errors.
 
+## Core Components
+
+- `core/QudStateExtractorInit.cs`: Harmony mod bootstrap that initializes env/config and applies patches.
+- `core/ReflectionHelpers.cs`: shared reflection helpers for safe property/field/method access against Qud runtime objects.
+- `core/EnvHelper.cs`: `.env` loader and variable expansion.
+- `core/Log.cs`: centralized Unity logging wrapper with verbose gating.
+
+## Vendored Dependency
+
+- `core/MiniJSON.cs` is a vendored MiniJSON implementation (Calvin Rien, MIT license) used for lightweight JSON parsing/serialization.
+- The original license header is preserved in the source file.
+
 ## Limitations
 
 - `.env` must exist and be correctly formatted
