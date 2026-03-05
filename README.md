@@ -55,6 +55,12 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 - `patches/UIStatePatches.cs`: hooks `UIManager.Update` and triggers `UIStateExporter.ExportCurrentView()` to keep `current_view.json` in sync with active UI state.
 - Patch logging is limited to setup/failure signals; no per-frame patch logs are emitted.
 
+## Scrapers
+
+- `scrapers/WindowScraper.cs`: resolves the current modern UI window component for downstream exporters/scrapers.
+- `scrapers/BottomBarScraper.cs`: extracts normalized bottom-bar actions (`text`/`hotkey`) from active windows for exporter payloads.
+- Usage: exporters can call `WindowScraper.GetCurrentWindow()` and pass the result to `BottomBarScraper.ScrapeFromWindow(...)` when building UI snapshots.
+
 ## Vendored Dependency
 
 - `core/MiniJSON.cs` is a vendored MiniJSON implementation (Calvin Rien, MIT license) used for lightweight JSON parsing/serialization.
