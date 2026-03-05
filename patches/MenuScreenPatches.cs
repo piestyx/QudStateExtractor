@@ -134,7 +134,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"AbilityManager list updates scrape failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.ability.listupdates", 10f, $"AbilityManager list updates scrape failed: {ex.Message}");
                 }
             }
         }
@@ -207,7 +207,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"AbilityManager line hotkey scrape failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.ability.linehotkey", 10f, $"AbilityManager line hotkey scrape failed: {ex.Message}");
                 }
             }
         }
@@ -301,7 +301,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"ScrollIndexChanged capture failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.inventory.scrollindex", 10f, $"ScrollIndexChanged capture failed: {ex.Message}");
                 }
             }
         }
@@ -358,7 +358,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"EquipmentLine ScrollIndexChanged failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.equipment.scrollindex", 10f, $"EquipmentLine ScrollIndexChanged failed: {ex.Message}");
                 }
             }
         }
@@ -384,7 +384,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"InventoryLine TryCharAt failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.inventory.trycharat", 10f, $"InventoryLine TryCharAt failed: {ex.Message}");
                     return null;
                 }
             }
@@ -421,7 +421,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"InventoryLine UpdateHotkey capture failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.inventory.updatehotkey", 10f, $"InventoryLine UpdateHotkey capture failed: {ex.Message}");
                 }
             }
         }
@@ -447,7 +447,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"EquipmentLine TryCharAt failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.equipment.trycharat", 10f, $"EquipmentLine TryCharAt failed: {ex.Message}");
                     return null;
                 }
             }
@@ -486,7 +486,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"EquipmentLine UpdateHotkey capture failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.equipment.updatehotkey", 10f, $"EquipmentLine UpdateHotkey capture failed: {ex.Message}");
                 }
             }
         }
@@ -514,7 +514,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"InventoryLine setData hotkey refresh failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.inventory.setdata", 10f, $"InventoryLine setData hotkey refresh failed: {ex.Message}");
                 }
             }
         }
@@ -541,7 +541,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"EquipmentLine setData hotkey refresh failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.equipment.setdata", 10f, $"EquipmentLine setData hotkey refresh failed: {ex.Message}");
                 }
             }
         }
@@ -608,7 +608,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"SkillsAndPowers list update scrape failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.skillspowers.listupdate", 10f, $"SkillsAndPowers list update scrape failed: {ex.Message}");
                 }
             }
         }
@@ -656,7 +656,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"CharacterStatus list update scrape failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.characterstatus.listupdate", 10f, $"CharacterStatus list update scrape failed: {ex.Message}");
                 }
             }
         }
@@ -753,7 +753,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"Tinkering list update scrape failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.tinkering.listupdate", 10f, $"Tinkering list update scrape failed: {ex.Message}");
                 }
             }
         }
@@ -810,7 +810,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"TinkeringLine hotkey capture failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.tinkering.linehotkey", 10f, $"TinkeringLine hotkey capture failed: {ex.Message}");
                 }
             }
         }
@@ -877,7 +877,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"TradeScreen update export failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.trade.updateview", 10f, $"TradeScreen update export failed: {ex.Message}");
                 }
             }
         }
@@ -938,7 +938,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"TradeLine setData capture failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.trade.setdata", 10f, $"TradeLine setData capture failed: {ex.Message}");
                 }
             }
         }
@@ -1086,7 +1086,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"NearbyItems export failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.nearbyitems.update", 10f, $"NearbyItems export failed: {ex.Message}");
                 }
             }
         }

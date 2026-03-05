@@ -320,7 +320,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"PickGO UpdateView failed: {ex.Message}");
+                    Log.WarnThrottled("dialoguepopup.pickgo.updateview", 10f, $"PickGO UpdateView failed: {ex.Message}");
                 }
             }
         }

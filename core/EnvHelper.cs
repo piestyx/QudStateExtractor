@@ -135,7 +135,7 @@ namespace QudStateExtractor.Core
                 return "";
             }
 
-            Log.Info($"GetEnvPath({key}) = {path}");
+            Log.InfoOnce("env-path:" + key, $"GetEnvPath({key}) = {path}");
 
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))

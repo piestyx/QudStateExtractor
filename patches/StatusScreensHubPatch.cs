@@ -135,7 +135,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"StatusScreensScreen Update scrape failed: {ex.Message}");
+                    Log.WarnThrottled("statushub.update.scrape", 10f, $"StatusScreensScreen Update scrape failed: {ex.Message}");
                 }
             }
         }
@@ -219,7 +219,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"Equip UpdateView prefix failed: {ex.Message}");
+                    Log.WarnThrottled("statushub.equipment.updateview.prefix", 10f, $"Equip UpdateView prefix failed: {ex.Message}");
                 }
             }
 
@@ -254,7 +254,7 @@ namespace QudStateExtractor.Patches
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"Equip UpdateView scrape failed: {ex.Message}");
+                    Log.WarnThrottled("statushub.equipment.updateview.postfix", 10f, $"Equip UpdateView scrape failed: {ex.Message}");
                 }
             }
         }
