@@ -48,7 +48,11 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 ## Exporters
 
 - `exporters/UIStateExporter.cs`: emits `current_view.json` snapshots describing active UI/game view state.
-- Export writes route through `ExportWriter`, with verbose logs summarized to avoid per-frame spam.
+- `exporters/GameStateExporters.cs`: exports player/world/quest/journal/dialogue/POI state snapshots.
+- `exporters/MenuExporters.cs`: exports menu-oriented snapshots (ability, equipment, skills, status, tinkering, pick-item, trade).
+- `exporters/MergeHelpers.cs`: merges scraped quick-key/bottom-bar data into exporter JSON records.
+- Dependency flow: scrapers gather window/menu/key data, `MergeHelpers` aligns it to export rows, and all final writes go through `core/ExportWriter.cs`.
+- Export logs are summary-only in verbose mode; failures are emitted as errors.
 
 ## Patches
 
