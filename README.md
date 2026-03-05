@@ -43,6 +43,12 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 - `core/ReflectionHelpers.cs`: shared reflection helpers for safe property/field/method access against Qud runtime objects.
 - `core/EnvHelper.cs`: `.env` loader and variable expansion.
 - `core/Log.cs`: centralized Unity logging wrapper with verbose gating.
+- `core/ExportWriter.cs`: shared JSON read/write helpers for exporter output paths from `.env`.
+
+## Exporters
+
+- `exporters/UIStateExporter.cs`: emits `current_view.json` snapshots describing active UI/game view state.
+- Export writes route through `ExportWriter`, with verbose logs summarized to avoid per-frame spam.
 
 ## Vendored Dependency
 
