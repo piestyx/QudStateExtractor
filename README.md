@@ -50,6 +50,11 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 - `exporters/UIStateExporter.cs`: emits `current_view.json` snapshots describing active UI/game view state.
 - Export writes route through `ExportWriter`, with verbose logs summarized to avoid per-frame spam.
 
+## Patches
+
+- `patches/UIStatePatches.cs`: hooks `UIManager.Update` and triggers `UIStateExporter.ExportCurrentView()` to keep `current_view.json` in sync with active UI state.
+- Patch logging is limited to setup/failure signals; no per-frame patch logs are emitted.
+
 ## Vendored Dependency
 
 - `core/MiniJSON.cs` is a vendored MiniJSON implementation (Calvin Rien, MIT license) used for lightweight JSON parsing/serialization.
