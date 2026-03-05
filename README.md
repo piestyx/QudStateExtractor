@@ -7,3 +7,44 @@
 **Game Website**: [Caves of Qud](https://www.cavesofqud.com/)  
 **Official Twitter/X**: [@cavesofqud](https://x.com/cavesofqud)
 
+## Overview
+
+**Qud State Extractor** is a Harmony-based mod for *Caves of Qud* that logs all in-game player messages and player state to disk in plaintext and JSON formats.
+
+## Env Setup
+
+1. Copy the template:
+
+```bash
+cp .env.template .env
+```
+
+2. Update `BASE_FILE_PATH` and any per-file output paths.
+
+3. Keep `ENABLE_VERBOSE_LOGS=false` for normal play. Set it to `true` only when troubleshooting.
+
+## Env Loading Notes
+
+`core/EnvHelper.cs` locates `.env` in the mod root (not `ModAssemblies/`) and expands variables like `${HOME}` and `${BASE_FILE_PATH}`.
+
+## Logging Rules
+
+All Unity logging is routed through `core/Log.cs`:
+
+- `Log.Info(...)`: verbose-only, gated by `ENABLE_VERBOSE_LOGS=true`
+- `Log.Warn(...)`: always logged
+- `Log.Error(...)`: always logged
+
+This keeps normal gameplay logs quiet while preserving warnings/errors.
+
+## Limitations
+
+- `.env` must exist and be correctly formatted
+- Currently Linux-only (Windows support untested)
+
+## License
+
+MIT-style. Fork it, adapt it, use it.
+
+> Created by: **piestyx**
+> First released: **2025-06-24**
