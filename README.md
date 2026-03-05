@@ -56,8 +56,11 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 
 ## Patches
 
+- `patches/CoreLifecyclePatches.cs`: hooks core lifecycle/game events (startup, stats, quests, dialogue, player message queue) and triggers `GameStateExporters` outputs.
+- `patches/MenuScreenPatches.cs`: hooks menu/screen lifecycles (ability, equipment, skills, status, tinkering, trade, nearby items) and drives `MenuExporters` plus `MergeHelpers` updates.
 - `patches/UIStatePatches.cs`: hooks `UIManager.Update` and triggers `UIStateExporter.ExportCurrentView()` to keep `current_view.json` in sync with active UI state.
-- Patch logging is limited to setup/failure signals; no per-frame patch logs are emitted.
+- Patch flow: Harmony hooks -> scraper capture (`QuickKeyScraper` / `BottomBarScraper`) -> merge/export (`MergeHelpers` / `MenuExporters` / `GameStateExporters`) -> `ExportWriter`.
+- Patch logging is failure-focused with no per-call informational spam.
 
 ## Scrapers
 
