@@ -27,6 +27,41 @@ cp .env.template .env
 
 `core/EnvHelper.cs` locates `.env` in the mod root (not `ModAssemblies/`) and expands variables like `${HOME}` and `${BASE_FILE_PATH}`.
 
+## Build
+
+### Runtime Compile (Source Mod)
+
+1. Copy this mod folder into your Qud `Mods/` directory.
+2. Keep the `.cs` source files in place (core/exporters/patches/scrapers).
+3. Launch the game; Qud compiles source mods at runtime into `ModAssemblies/`.
+
+### Prebuilt DLL (`build.sh`)
+
+You can precompile a DLL locally with either:
+
+```bash
+./build.sh /path/to/CavesOfQud
+```
+
+or:
+
+```bash
+export CAVES_OF_QUD_DIR=/path/to/CavesOfQud
+./build.sh
+```
+
+The script validates required references in:
+`$GAME_DIR/CoQ_Data/Managed/`
+
+- `Assembly-CSharp.dll`
+- `0Harmony.dll`
+- `UnityEngine.CoreModule.dll`
+
+Output DLL:
+- `ModAssemblies/QudStateExtractor.dll`
+
+For deployment, copy `ModAssemblies/QudStateExtractor.dll` into your mod folder’s `ModAssemblies/` directory in the Qud `Mods/` path.
+
 ## Logging Rules
 
 All Unity logging is routed through `core/Log.cs`:
