@@ -9,7 +9,7 @@ namespace QudStateExtractor.Core
         // Verbose-only logs are enabled by ENABLE_VERBOSE_LOGS=true in .env.
         public static void Info(string message)
         {
-            if (!EnvHelper.IsVerboseLoaded())
+            if (!EnvHelper.IsVerboseEnabledLoaded())
             {
                 return;
             }

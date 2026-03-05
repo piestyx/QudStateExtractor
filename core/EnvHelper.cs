@@ -111,7 +111,7 @@ namespace QudStateExtractor.Core
         }
 
         // Non-initializing verbose check so Log.Info can safely be called during env bootstrap.
-        internal static bool IsVerboseLoaded()
+        internal static bool IsVerboseEnabledLoaded()
         {
             return _envVars != null
                 && _envVars.TryGetValue("ENABLE_VERBOSE_LOGS", out var verbose)
@@ -167,7 +167,7 @@ namespace QudStateExtractor.Core
         public static bool IsVerbose()
         {
             Initialize();
-            return IsVerboseLoaded();
+            return IsVerboseEnabledLoaded();
         }
     }
 }
