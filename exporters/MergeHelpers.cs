@@ -121,7 +121,6 @@ namespace QudStateExtractor.Exporters
                     root["keys"] = keys ?? new List<Dictionary<string, object>>();
 
                     var byGoid = new Dictionary<string, string>(StringComparer.Ordinal);
-                    var byNameSlot = new Dictionary<(string name, string slot), string>();
                     var byBp = new Dictionary<string, string>(StringComparer.Ordinal);
                     var indexedCount = 0;
                     var assignedCount = 0;
@@ -135,11 +134,6 @@ namespace QudStateExtractor.Exporters
 
                         var goid = k.TryGetValue("goid", out var gv) ? gv as string : null;
                         if (!string.IsNullOrEmpty(goid)) byGoid[goid] = quick;
-
-                        var name = k.TryGetValue("name", out var nv) ? nv as string : null;
-                        var slot = k.TryGetValue("slot", out var sv) ? sv as string : "";
-                        if (!string.IsNullOrEmpty(name)) byNameSlot[(name, slot ?? "")] = quick;
-
                         var bp = k.TryGetValue("bp", out var bv) ? bv as string : null;
                         if (!string.IsNullOrEmpty(bp)) byBp[bp] = quick;
                     }

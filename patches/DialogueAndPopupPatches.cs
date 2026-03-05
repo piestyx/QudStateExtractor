@@ -69,52 +69,64 @@ namespace QudStateExtractor.Patches
                                 ?? AccessTools.TypeByName("QudMenuItem");
                 if (tQudMenuItem == null) return outList;
 
-                bool IsQudMenuItem(Type x) => tQudMenuItem.IsAssignableFrom(x);
+                var collections = new List<object>();
+                var ht = root.GetType();
 
-                void HarvestFromEnumerable(object col)
+                string[] names = { "items", "menuData", "bottomItems", "buttons", "contextMenu", "footer", "options" };
+                foreach (var n in names)
                 {
-                    if (col is System.Collections.IEnumerable e)
-                        foreach (var it in e)
-                            if (it != null && IsQudMenuItem(it.GetType()))
-                                outList.Add(MenuItemToDict(it));
+                    var v = FP(root, n);
+                    if (v != null)
+                    {
+                        collections.Add(v);
+                    }
                 }
 
-                IEnumerable<object> EnumerateCandidateCollections(object host)
+                var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+                foreach (var f in ht.GetFields(flags))
                 {
-                    var results = new List<object>();
-                    if (host == null) return results;
-                    var ht = host.GetType();
-
-                    string[] names = { "items", "menuData", "bottomItems", "buttons", "contextMenu", "footer", "options" };
-                    foreach (var n in names)
+                    if (typeof(System.Collections.IEnumerable).IsAssignableFrom(f.FieldType))
                     {
-                        var v = FP(host, n);
-                        if (v != null) results.Add(v);
+                        collections.Add(f.GetValue(root));
                     }
+                }
 
-                    var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-                    foreach (var f in ht.GetFields(flags))
-                        if (typeof(System.Collections.IEnumerable).IsAssignableFrom(f.FieldType))
-                            results.Add(f.GetValue(host));
-
-                    foreach (var p in ht.GetProperties(flags))
+                foreach (var p in ht.GetProperties(flags))
+                {
+                    if (p.GetIndexParameters().Length == 0 &&
+                        typeof(System.Collections.IEnumerable).IsAssignableFrom(p.PropertyType))
                     {
-                        if (p.GetIndexParameters().Length == 0 &&
-                            typeof(System.Collections.IEnumerable).IsAssignableFrom(p.PropertyType))
+                        try
                         {
-                            try { 
-                                var val = p.GetValue(host, null);
-                                if (val != null) results.Add(val);
-                            } catch { }
+                            var val = p.GetValue(root, null);
+                            if (val != null)
+                            {
+                                collections.Add(val);
+                            }
+                        }
+                        catch
+                        {
                         }
                     }
-                    
-                    return results;
                 }
 
-                foreach (var col in EnumerateCandidateCollections(root))
-                    HarvestFromEnumerable(col);
+                foreach (var col in collections)
+                {
+                    var enumerable = col as System.Collections.IEnumerable;
+                    if (enumerable == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var it in enumerable)
+                    {
+                        if (it != null && tQudMenuItem.IsAssignableFrom(it.GetType()))
+                        {
+                            outList.Add(MenuItemToDict(it));
+                        }
+                    }
+                }
 
                 return outList;
             }

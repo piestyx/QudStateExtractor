@@ -31,18 +31,18 @@ namespace QudStateExtractor.Patches
                 var t = AccessTools.TypeByName("Qud.UI.AbilityManagerScreen");
                 if (t == null) return null;
 
-                var candidates = new (string name, Type[] sig)[]
+                var candidates = new Tuple<string, Type[]>[]
                 {
-                    ("BeforeShow", new[] { typeof(bool) }),
-                    ("BeforeShow", Type.EmptyTypes),
-                    ("BeforeShowScreen", new[] { typeof(bool) }),
-                    ("Prepare", Type.EmptyTypes),
-                    ("ShowScreen", new[] { typeof(bool) }),
+                    Tuple.Create("BeforeShow", new[] { typeof(bool) }),
+                    Tuple.Create("BeforeShow", Type.EmptyTypes),
+                    Tuple.Create("BeforeShowScreen", new[] { typeof(bool) }),
+                    Tuple.Create("Prepare", Type.EmptyTypes),
+                    Tuple.Create("ShowScreen", new[] { typeof(bool) }),
                 };
 
-                foreach (var (name, sig) in candidates)
+                foreach (var candidate in candidates)
                 {
-                    var m = AccessTools.Method(t, name, sig);
+                    var m = AccessTools.Method(t, candidate.Item1, candidate.Item2);
                     if (m != null) return m;
                 }
                 return null;
@@ -94,11 +94,11 @@ namespace QudStateExtractor.Patches
         [HarmonyPatch]
         public static class Patch_AbilityManager_ListUpdates
         {
-            static readonly (string name, Type[] sig)[] CANDIDATES = new[]
+            static readonly Tuple<string, Type[]>[] CANDIDATES = new[]
             {
-                ("Refresh", new[] { typeof(bool) }),
-                ("BeforeShow", Type.EmptyTypes),
-                ("UpdateViewFromData", new[] { typeof(bool) }),
+                Tuple.Create("Refresh", new[] { typeof(bool) }),
+                Tuple.Create("BeforeShow", Type.EmptyTypes),
+                Tuple.Create("UpdateViewFromData", new[] { typeof(bool) }),
             };
 
             static MethodBase _target;
@@ -106,9 +106,9 @@ namespace QudStateExtractor.Patches
             {
                 var t = AccessTools.TypeByName("Qud.UI.AbilityManagerScreen");
                 if (t == null) return null;
-                foreach (var (name, sig) in CANDIDATES)
+                foreach (var candidate in CANDIDATES)
                 {
-                    var m = AccessTools.Method(t, name, sig);
+                    var m = AccessTools.Method(t, candidate.Item1, candidate.Item2);
                     if (m != null) return m;
                 }
                 return null;
@@ -149,17 +149,17 @@ namespace QudStateExtractor.Patches
                 var t = AccessTools.TypeByName("Qud.UI.AbilityManagerLine");
                 if (t == null) return null;
 
-                var candidates = new (string name, Type[] sig)[]
+                var candidates = new Tuple<string, Type[]>[]
                 {
-                    ("UpdateHotkey", Type.EmptyTypes),
-                    ("Refresh", Type.EmptyTypes),
-                    ("Update", Type.EmptyTypes),
-                    ("OnDataChanged", Type.EmptyTypes),
+                    Tuple.Create("UpdateHotkey", Type.EmptyTypes),
+                    Tuple.Create("Refresh", Type.EmptyTypes),
+                    Tuple.Create("Update", Type.EmptyTypes),
+                    Tuple.Create("OnDataChanged", Type.EmptyTypes),
                 };
 
-                foreach (var (name, sig) in candidates)
+                foreach (var candidate in candidates)
                 {
-                    var m = AccessTools.Method(t, name, sig);
+                    var m = AccessTools.Method(t, candidate.Item1, candidate.Item2);
                     if (m != null) return m;
                 }
                 return null;

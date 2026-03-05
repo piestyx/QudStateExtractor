@@ -69,28 +69,32 @@ namespace QudStateExtractor.Scrapers
         {
             if (item == null) return new Dictionary<string, object>();
 
-            string GetStr(params string[] names)
-            {
-                foreach (var n in names)
-                {
-                    var v = FP(item, n);
-                    if (v is string s) return s;
-                }
-                return "";
-            }
-
             var d = new Dictionary<string, object>
             {
-                ["text"] = GetStr("text", "Description", "Text", "Label", "label", "name"),
-                ["command"] = GetStr("command", "Command", "InputCommand", "id"),
-                ["hotkey"] = GetStr("hotkey", "Hotkey"),
-                ["simpleText"] = GetStr("simpleText")
+                ["text"] = GetStringField(item, "text", "Description", "Text", "Label", "label", "name"),
+                ["command"] = GetStringField(item, "command", "Command", "InputCommand", "id"),
+                ["hotkey"] = GetStringField(item, "hotkey", "Hotkey"),
+                ["simpleText"] = GetStringField(item, "simpleText")
             };
 
             if (string.IsNullOrEmpty((string)d["hotkey"]) && !string.IsNullOrEmpty((string)d["command"]))
                 d["hotkey"] = GetBindingDisplayForCommand((string)d["command"]) ?? "";
 
             return d;
+        }
+
+        private static string GetStringField(object item, params string[] names)
+        {
+            foreach (var n in names)
+            {
+                var v = FP(item, n);
+                var s = v as string;
+                if (s != null)
+                {
+                    return s;
+                }
+            }
+            return "";
         }
 
         public static Dictionary<string, object> MenuOptionToDict(object item)

@@ -74,13 +74,22 @@ fi
 
 mkdir -p "${OUT_DIR}"
 
+REFERENCE_ARGS=(
+  "-reference:${MANAGED_DIR}/Assembly-CSharp.dll"
+  "-reference:${MANAGED_DIR}/0Harmony.dll"
+  "-reference:${MANAGED_DIR}/UnityEngine.CoreModule.dll"
+  "-reference:${NETSTANDARD_DLL}"
+)
+
+# Some patch targets use UI types exposed from UnityEngine.UI.dll.
+if [[ -f "${MANAGED_DIR}/UnityEngine.UI.dll" ]]; then
+  REFERENCE_ARGS+=("-reference:${MANAGED_DIR}/UnityEngine.UI.dll")
+fi
+
 if ! "${COMPILER}" \
   -target:library \
   "-out:${OUT_DLL}" \
-  "-reference:${MANAGED_DIR}/Assembly-CSharp.dll" \
-  "-reference:${MANAGED_DIR}/0Harmony.dll" \
-  "-reference:${MANAGED_DIR}/UnityEngine.CoreModule.dll" \
-  "-reference:${NETSTANDARD_DLL}" \
+  "${REFERENCE_ARGS[@]}" \
   "${CS_FILES[@]}"; then
   err "Compilation failed. Verify CAVES_OF_QUD_DIR, references, and source compatibility."
 fi

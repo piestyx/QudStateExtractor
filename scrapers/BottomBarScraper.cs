@@ -483,25 +483,12 @@ namespace QudStateExtractor.Scrapers
                     return new Dictionary<string, object>();
                 }
 
-                string GetStringField(params string[] names)
-                {
-                    foreach (var name in names)
-                    {
-                        if (FP(item, name) is string value)
-                        {
-                            return value;
-                        }
-                    }
-
-                    return "";
-                }
-
                 var dict = new Dictionary<string, object>
                 {
-                    ["text"] = GetStringField("text", "Description", "Text", "Label", "label", "name"),
-                    ["command"] = GetStringField("command", "Command", "InputCommand", "id"),
-                    ["hotkey"] = GetStringField("hotkey", "Hotkey"),
-                    ["simpleText"] = GetStringField("simpleText")
+                    ["text"] = GetStringField(item, "text", "Description", "Text", "Label", "label", "name"),
+                    ["command"] = GetStringField(item, "command", "Command", "InputCommand", "id"),
+                    ["hotkey"] = GetStringField(item, "hotkey", "Hotkey"),
+                    ["simpleText"] = GetStringField(item, "simpleText")
                 };
 
                 if (string.IsNullOrEmpty((string)dict["hotkey"]) && !string.IsNullOrEmpty((string)dict["command"]))
@@ -510,6 +497,20 @@ namespace QudStateExtractor.Scrapers
                 }
 
                 return dict;
+            }
+
+            private static string GetStringField(object item, params string[] names)
+            {
+                foreach (var name in names)
+                {
+                    var value = FP(item, name) as string;
+                    if (value != null)
+                    {
+                        return value;
+                    }
+                }
+
+                return "";
             }
         }
 
