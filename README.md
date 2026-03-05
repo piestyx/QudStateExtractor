@@ -59,6 +59,9 @@ This keeps normal gameplay logs quiet while preserving warnings/errors.
 
 - `scrapers/WindowScraper.cs`: resolves the current modern UI window component for downstream exporters/scrapers.
 - `scrapers/BottomBarScraper.cs`: extracts normalized bottom-bar actions (`text`/`hotkey`) from active windows for exporter payloads.
+- `scrapers/QuickKeyScraper.cs`: extracts per-row quick-key bindings and related identifiers (for abilities/items/equipment lists).
+- `scrapers/MenuItemHelpers.cs`: shared menu-option normalization/dedup and command-to-hotkey resolution used by scraper pipelines.
+- `scrapers/StringHelpers.cs`: strips Qud markup from scraped UI text before export.
 - Usage: exporters can call `WindowScraper.GetCurrentWindow()` and pass the result to `BottomBarScraper.ScrapeFromWindow(...)` when building UI snapshots.
 
 ## Vendored Dependency
