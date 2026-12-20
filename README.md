@@ -1,126 +1,52 @@
-![Qud State Exporter Banner](assets/readme_banner.jpg)
+![Qud State Extractor](assets/readme_banner.jpg)
 
-[![.NET](https://img.shields.io/badge/.NET-6.0%2C%207.0%2C%208.0%2C%209.0-512BD4)](https://learn.microsoft.com/en-us/dotnet/) [![language](https://img.shields.io/badge/language-C%23-239120)](https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/overview) [![OS](https://img.shields.io/badge/OS-Linux-0078D4)](https://kernel.org) [![CPU](https://img.shields.io/badge/CPU-x86__64-FF8C00)](#dependencies) [![GitHub last commit](https://img.shields.io/github/last-commit/piestyx/QudStateExtractor)](https://github.com/piestyx/QudStateExtractor/commits/main/) [![Free for Non-Commercial Use](https://img.shields.io/badge/free_for_non_commercial_use-brightgreen)](#license)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://learn.microsoft.com/en-us/dotnet/) [![language](https://img.shields.io/badge/language-C%23-239120)](https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/overview) [![OS](https://img.shields.io/badge/OS-Linux-0078D4)](https://kernel.org) [![CPU](https://img.shields.io/badge/CPU-x86__64-FF8C00)](#getting-it-running-on-linux)
 
-# Qud State Extracter
+# Qud State Extractor
 
-**Game Website**: [Caves of Qud](https://www.cavesofqud.com/)  
-**Official Twitter/X**: [@cavesofqud](https://x.com/cavesofqud)
+I made this while working on Orielle. Knowing what's in my inventory is handy. To select something I also need to know which screen is open and which key to press.
 
-## Overview
+The mod writes that information to local files as I play Caves of Qud. It also exports player and world state, quests, journal entries, dialogue and messages. You can read the files with whatever you like.
 
-**Qud State Extractor** is a Harmony-based mod for *Caves of Qud* that logs all in-game player messages and player state to disk in plaintext and JSON formats.
+## Getting it running on Linux
 
-## Env Setup
+1. Enable scripting mods in Qud. Put `mod.json` and the `core`, `exporters`, `patches` and `scrapers` folders together under `Mods/QudStateExtractor/`. Qud compiles the source.
+2. Copy [the example settings](.env.template) to `.env` beside `mod.json`. If you already have one, check it against the example, especially `BASE_FILE_PATH` and `AGENT_FILE_PATH`.
+3. Enable the mod and restart Qud. At the main menu, press Esc to open the quit prompt, then Esc again to cancel. Watch `current_view.json` change and check `ui_popup.json` for the choices and keys.
 
-1. Copy the template:
+In a game, open your equipment screen. The details stay in `equipment_screen.json` after you leave the screen.
 
-```bash
-cp .env.template .env
-```
+The example writes to `~/.config/unity3d/Freehold Games/CavesOfQud/StateLogs/`. To change it, set `BASE_FILE_PATH` to an absolute directory with or without a trailing `/`. You can override each file separately. Spaces are fine without quotes. Use `${HOME}` for your home directory. Other variables must be defined in the file.
 
-2. Update `BASE_FILE_PATH` and any per-file output paths.
+You can symlink the mod folder. Use regular writable files for exports. The mod replaces each snapshot in one go and skips read-only files and file symlinks.
 
-3. Keep `ENABLE_VERBOSE_LOGS=false` for normal play. Set it to `true` only when troubleshooting.
+If a file is missing, check the relevant setting and directory permissions. Unresolved or cyclic paths are skipped. Set `ENABLE_VERBOSE_LOGS=true` and restart to see which folder supplied the settings.
 
-## Env Loading Notes
+`message_log.txt` appends messages until the exact message `You died.` resets it. The old `LOG_FILE_MAX_SIZE` setting has no effect.
 
-`core/EnvHelper.cs` locates `.env` in the mod root (not `ModAssemblies/`) and expands variables like `${HOME}` and `${BASE_FILE_PATH}`.
+## Checking the build
 
-## Build
-
-### Runtime Compile (Source Mod)
-
-1. Copy this mod folder into your Qud `Mods/` directory.
-2. Keep the `.cs` source files in place (core/exporters/patches/scrapers).
-3. Launch the game; Qud compiles source mods at runtime into `ModAssemblies/`.
-
-### Prebuilt DLL (`build.sh`)
-
-You can precompile a DLL locally with either:
+I can compile the DLL separately with Mono (`mono-csc` or `mcs`) or the .NET SDK. Pass the directory containing `CoQ_Data` or set `CAVES_OF_QUD_DIR`.
 
 ```bash
-./build.sh /path/to/CavesOfQud
+./build.sh "/path/to/Caves of Qud"
 ```
 
-or:
+This writes `ModAssemblies/QudStateExtractor.dll` in the checkout. I use the source installation above for play. The offline tests use the .NET 10 SDK, temporary files and stand-ins for game objects.
 
 ```bash
-export CAVES_OF_QUD_DIR=/path/to/CavesOfQud
-./build.sh
+./tests/config.sh
+./tests/outputs.sh
 ```
 
-The script validates required references in:
-`$GAME_DIR/CoQ_Data/Managed/`
+## Notices
 
-- `Assembly-CSharp.dll`
-- `0Harmony.dll`
-- `UnityEngine.CoreModule.dll`
+[MiniJSON](core/MiniJSON.cs) is by Calvin Rien. Its MIT licence is included in the source.
 
-Output DLL:
-- `ModAssemblies/QudStateExtractor.dll`
+The original project notices are retained here pending clarification.
 
-For deployment, copy `ModAssemblies/QudStateExtractor.dll` into your mod folder’s `ModAssemblies/` directory in the Qud `Mods/` path.
+> Free for Non-Commercial Use
+>
+> MIT-style. Fork it, adapt it, use it.
 
-## Logging Rules
-
-All Unity logging is routed through `core/Log.cs`:
-
-- `Log.Info(...)`: verbose-only, gated by `ENABLE_VERBOSE_LOGS=true`
-- `Log.Warn(...)`: always logged
-- `Log.Error(...)`: always logged
-
-This keeps normal gameplay logs quiet while preserving warnings/errors.
-
-## Core Components
-
-- `core/QudStateExtractorInit.cs`: Harmony mod bootstrap that initializes env/config and applies patches.
-- `core/ReflectionHelpers.cs`: shared reflection helpers for safe property/field/method access against Qud runtime objects.
-- `core/EnvHelper.cs`: `.env` loader and variable expansion.
-- `core/Log.cs`: centralized Unity logging wrapper with verbose gating.
-- `core/ExportWriter.cs`: shared JSON read/write helpers for exporter output paths from `.env`.
-
-## Exporters
-
-- `exporters/UIStateExporter.cs`: emits `current_view.json` snapshots describing active UI/game view state.
-- `exporters/GameStateExporters.cs`: exports player/world/quest/journal/dialogue/POI state snapshots.
-- `exporters/MenuExporters.cs`: exports menu-oriented snapshots (ability, equipment, skills, status, tinkering, pick-item, trade).
-- `exporters/MergeHelpers.cs`: merges scraped quick-key/bottom-bar data into exporter JSON records.
-- Dependency flow: scrapers gather window/menu/key data, `MergeHelpers` aligns it to export rows, and all final writes go through `core/ExportWriter.cs`.
-- Export logs are summary-only in verbose mode; failures are emitted as errors.
-
-## Patches
-
-- `patches/CoreLifecyclePatches.cs`: hooks core lifecycle/game events (startup, stats, quests, dialogue, player message queue) and triggers `GameStateExporters` outputs.
-- `patches/MenuScreenPatches.cs`: hooks menu/screen lifecycles (ability, equipment, skills, status, tinkering, trade, nearby items) and drives `MenuExporters` plus `MergeHelpers` updates.
-- `patches/StatusScreensHubPatch.cs`: hooks modern `StatusScreensScreen` hub/tab updates and routes bottom-bar + quick-key merges for skills/status/equipment/tinkering exports.
-- `patches/DialogueAndPopupPatches.cs`: hooks popup/dialog-style UI and pick-item flows to export popup payloads and pick-screen menu/key data.
-- `patches/UIStatePatches.cs`: hooks `UIManager.Update` and triggers `UIStateExporter.ExportCurrentView()` to keep `current_view.json` in sync with active UI state.
-- Patch flow: Harmony hooks -> scraper capture (`QuickKeyScraper` / `BottomBarScraper`) -> merge/export (`MergeHelpers` / `MenuExporters` / `GameStateExporters`) -> `ExportWriter`.
-- Patch logging is failure-focused with no per-call informational spam.
-
-## Scrapers
-
-- `scrapers/WindowScraper.cs`: resolves the current modern UI window component for downstream exporters/scrapers.
-- `scrapers/BottomBarScraper.cs`: extracts normalized bottom-bar actions (`text`/`hotkey`) from active windows for exporter payloads.
-- `scrapers/QuickKeyScraper.cs`: extracts per-row quick-key bindings and related identifiers (for abilities/items/equipment lists).
-- `scrapers/MenuItemHelpers.cs`: shared menu-option normalization/dedup and command-to-hotkey resolution used by scraper pipelines.
-- `scrapers/StringHelpers.cs`: strips Qud markup from scraped UI text before export.
-- Usage: exporters can call `WindowScraper.GetCurrentWindow()` and pass the result to `BottomBarScraper.ScrapeFromWindow(...)` when building UI snapshots.
-
-## Vendored Dependency
-
-- `core/MiniJSON.cs` is a vendored MiniJSON implementation (Calvin Rien, MIT license) used for lightweight JSON parsing/serialization.
-- The original license header is preserved in the source file.
-
-## Limitations
-
-- `.env` must exist and be correctly formatted
-- Currently Linux-only (Windows support untested)
-
-## License
-
-MIT-style. Fork it, adapt it, use it.
-
-> Created by: **piestyx**
-> First released: **2025-06-24**
+Created by **piestyx** and first released on **2025-06-24**.

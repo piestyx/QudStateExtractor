@@ -16,7 +16,7 @@ namespace QudStateExtractor.Exporters
 {
     public static class MergeHelpers
     {
-        public static void ExportAbilityMenuHotkeys(List<Dictionary<string, object>> bindings)
+        public static void ExportAbilityMenuHotkeys(List<Dictionary<string, object>> bindings, bool singleLine = false)
         {
             try
             {
@@ -30,7 +30,7 @@ namespace QudStateExtractor.Exporters
                         foreach (var b in bindings)
                         {
                             if (b == null) continue;
-                            var quick = b.TryGetValue("quickKey", out var qv) ? qv as string : null;
+                            var quick = b.TryGetValue("quickKey", out var qv) ? QuickKeyScraper.QuickKey(qv) : null;
                             if (string.IsNullOrEmpty(quick)) continue;
 
                             var cmd = b.TryGetValue("command", out var cv) ? cv as string : null;
@@ -39,7 +39,7 @@ namespace QudStateExtractor.Exporters
 
                             var name = b.TryGetValue("name", out var nv) ? nv as string : null;
                             if (!string.IsNullOrEmpty(name))
-                                nameToQuick[name] = quick;
+                                nameToQuick[StringHelpers.StripQudMarkup(name)] = quick;
                         }
                     }
 
@@ -54,10 +54,13 @@ namespace QudStateExtractor.Exporters
                                 if (row.TryGetValue("command", out var rc) && rc is string rcmd && !string.IsNullOrEmpty(rcmd))
                                     cmdToQuick.TryGetValue(rcmd, out quick);
 
+                                // Earlier merges remove command. Keep matching the visible name
+                                // even when Qud stores the original label with colour markup.
                                 if (string.IsNullOrEmpty(quick) &&
                                     row.TryGetValue("name", out var rn) && rn is string rname && !string.IsNullOrEmpty(rname))
-                                    nameToQuick.TryGetValue(rname, out quick);
+                                    nameToQuick.TryGetValue(StringHelpers.StripQudMarkup(rname), out quick);
 
+                                if (singleLine && quick == null) continue;
                                 row["id"] = quick ?? "";
                                 row.Remove("command");
                                 row.Remove("binding");
@@ -65,7 +68,7 @@ namespace QudStateExtractor.Exporters
                         }
                     }
 
-                    root.Remove("keys");
+                    if (!singleLine) root.Remove("keys");
                     root["source"] = "AbilityManagerScreen";
                 }, "Ability Menu (merged hotkeys)");
             }
@@ -109,7 +112,7 @@ namespace QudStateExtractor.Exporters
             }
         }
 
-        public static void ExportEquipmentQuickKeys(List<Dictionary<string, object>> keys)
+        public static void ExportEquipmentQuickKeys(List<Dictionary<string, object>> keys, bool singleLine = false)
         {
             try
             {
@@ -118,10 +121,7 @@ namespace QudStateExtractor.Exporters
                     root["source"] = "InventoryAndEquipmentStatusScreen";
                     if (!root.ContainsKey("data")) root["data"] = new List<object>();
 
-                    root["keys"] = keys ?? new List<Dictionary<string, object>>();
-
                     var byGoid = new Dictionary<string, string>(StringComparer.Ordinal);
-                    var byBp = new Dictionary<string, string>(StringComparer.Ordinal);
                     var indexedCount = 0;
                     var assignedCount = 0;
 
@@ -134,8 +134,6 @@ namespace QudStateExtractor.Exporters
 
                         var goid = k.TryGetValue("goid", out var gv) ? gv as string : null;
                         if (!string.IsNullOrEmpty(goid)) byGoid[goid] = quick;
-                        var bp = k.TryGetValue("bp", out var bv) ? bv as string : null;
-                        if (!string.IsNullOrEmpty(bp)) byBp[bp] = quick;
                     }
 
                     if (root["data"] is List<object> rows)
@@ -155,25 +153,14 @@ namespace QudStateExtractor.Exporters
                                 {
                                     assignedCount++;
                                 }
-                                row["id"] = id ?? "";
+                                if (!singleLine || id != null) row["id"] = id ?? "";
                             }
                         }
                     }
 
                     Log.Info($"ExportEquipmentQuickKeys merged {indexedCount} keys and assigned {assignedCount} ids.");
 
-                    root.Remove("keys");
-                    // if (root["data"] is List<object> cleanRows)
-                    // {
-                    //     foreach (var rowObj in cleanRows)
-                    //     {
-                    //         if (rowObj is Dictionary<string, object> row)
-                    //         {
-                    //             row.Remove("bp");
-                    //             row.Remove("goid");
-                    //         }
-                    //     }
-                    // }
+                    if (!singleLine) root.Remove("keys");
 
                     if (root.TryGetValue("bottom", out var btmObj) && btmObj is IEnumerable<object> btm)
                     {
@@ -299,7 +286,7 @@ namespace QudStateExtractor.Exporters
                                         byBlueprint.TryGetValue(bp, out id);
                                 }
 
-                                row["id"] = id ?? "";
+                                if (id != null) row["id"] = id;
                             }
                         }
                     }
@@ -355,10 +342,10 @@ namespace QudStateExtractor.Exporters
                                 if (row.TryGetValue("goid", out var rg) && rg is string rgoid && !string.IsNullOrEmpty(rgoid))
                                     byGoid.TryGetValue(rgoid, out id);
 
-                                if (string.IsNullOrEmpty(id) && row.TryGetValue("blueprint", out var rb) && rb is string rbp && !string.IsNullOrEmpty(rbp))
+                                else if (row.TryGetValue("blueprint", out var rb) && rb is string rbp && !string.IsNullOrEmpty(rbp))
                                     byBp.TryGetValue(rbp, out id);
 
-                                row["id"] = id ?? "";
+                                if (id != null) row["id"] = id;
                             }
                         }
                     }

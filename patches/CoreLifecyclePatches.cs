@@ -6,7 +6,6 @@
 /// </summary>
 
 using System;
-using System.IO;
 using HarmonyLib;
 using XRL;
 using XRL.Core;
@@ -96,24 +95,7 @@ namespace QudStateExtractor.Patches
 
             static void Postfix(string Message, string Color, bool Capitalize)
             {
-                try
-                {
-                    string logPath = EnvHelper.GetEnvPath("MESSAGE_LOG_FILE_PATH");
-                    Directory.CreateDirectory(Path.GetDirectoryName(logPath) ?? ".");
-
-                    if (Message == "You died.")
-                    {
-                        File.WriteAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] [System] Log reset on player death.\n");
-                        return;
-                    }
-
-                    using (var writer = new StreamWriter(logPath, append: true))
-                        writer.WriteLine($"[{DateTime.Now:HH:mm:ss}] {Message}");
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"ExportMessageLog failed: {ex.Message}");
-                }
+                ExportWriter.WriteMessage(Message);
             }
         }
     }

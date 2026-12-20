@@ -54,13 +54,18 @@ namespace QudStateExtractor.Patches
             static MethodBase TargetMethod() => FindTarget();
 
             [HarmonyPostfix]
-            static void Postfix()
+            static void Postfix(object __instance)
             {
                 try
                 {
-                    var keys = QuickKeyScraper.ExtractFromCurrentWindow();
-                    if (keys != null && keys.Count > 0)
+                    var keys = QuickKeyScraper.ExtractAbilityKeys(__instance);
+                    if (keys != null)
                         MergeHelpers.ExportAbilityMenuHotkeys(keys);
+                    else
+                    {
+                        var visible = QuickKeyScraper.ExtractFromCurrentWindow();
+                        if (visible.Count > 0) MergeHelpers.ExportAbilityMenuHotkeys(visible);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -72,23 +77,9 @@ namespace QudStateExtractor.Patches
         [HarmonyPatch(typeof(AbilityManager), nameof(AbilityManager.Show))]
         public static class Patch_AbilityManager_Show
         {
-            [HarmonyPrefix] 
+            // Show returns after the menu closes. The new window's keys do not belong here.
+            [HarmonyPrefix]
             static void Prefix() => MenuExporters.ExportAbilityMenu();
-
-            [HarmonyPostfix]
-            static void Postfix()
-            {
-                try
-                {
-                    var keys = QuickKeyScraper.ExtractFromCurrentWindow();
-                    if (keys != null && keys.Count > 0)
-                        MergeHelpers.ExportAbilityMenuHotkeys(keys);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"AbilityManager hotkey/bottom scrape failed: {ex.Message}");
-                }
-            }
         }
 
         [HarmonyPatch]
@@ -183,7 +174,7 @@ namespace QudStateExtractor.Patches
                     var data = FP(ctx, "data");
                     if (data == null) return;
 
-                    string quick = (FP(data, "quickKey") ?? "").ToString();
+                    string quick = QuickKeyScraper.QuickKey(FP(data, "quickKey"));
                     string hk = ReadString(data, "hotkeyDescription") ?? "";
 
                     if (string.IsNullOrEmpty(quick) && string.IsNullOrEmpty(hk))
@@ -202,7 +193,7 @@ namespace QudStateExtractor.Patches
                     };
 
                     MergeHelpers.ExportAbilityMenuHotkeys(
-                        new List<Dictionary<string, object>> { entry }
+                        new List<Dictionary<string, object>> { entry }, singleLine: true
                     );
                 }
                 catch (Exception ex)
@@ -248,144 +239,19 @@ namespace QudStateExtractor.Patches
             }
         }
 
-        // ===== Inventory/Equipment Line Hotkey Capture =====
+        // Both ScrollIndexChanged methods and InventoryLine.setData already call
+        // UpdateHotkey. Capture each assignment once, after the game sets its index.
         [HarmonyPatch]
-        public static class Patch_InventoryLine_ScrollIndexChanged
+        public static class Patch_InventoryAndEquipment_UpdateHotkey
         {
-            static MethodBase TargetMethod()
+            static IEnumerable<MethodBase> TargetMethods()
             {
-                var t = AccessTools.TypeByName("Qud.UI.InventoryLine");
-                return t != null ? AccessTools.Method(t, "ScrollIndexChanged", new[] { typeof(int) }) : null;
-            }
-
-            [HarmonyPostfix]
-            static void Postfix(object __instance, int index)
-            {
-                try
+                foreach (var name in new[] { "Qud.UI.InventoryLine", "Qud.UI.EquipmentLine" })
                 {
-                    // This fires when scroll position changes and hotkeys are assigned
-                    // Immediately capture the hotkey after assignment
-                    var context = FP(__instance, "context");
-                    var data = FP(context, "data");
-                    if (data == null) return;
-
-                    var spread = FP(data, "spread");
-                    if (spread == null) return;
-
-                    // Get the hotkey character using the same method the game uses
-                    var codeAtMethod = spread.GetType().GetMethod("codeAt", new[] { typeof(int) });
-                    var charAtMethod = spread.GetType().GetMethod("charAt", new[] { typeof(int) });
-                    
-                    if (codeAtMethod == null || charAtMethod == null) return;
-
-                    var keyCode = codeAtMethod.Invoke(spread, new object[] { index });
-                    var keyChar = charAtMethod.Invoke(spread, new object[] { index });
-
-                    if (keyCode == null || (int)keyCode == 0) return;
-
-                    var go = FP(data, "go");
-                    var name = ReadString(data, "name") ?? ReadString(data, "displayName") ?? "";
-                    var bp = go != null ? ReadString(go, "Blueprint") ?? "" : "";
-                    var goid = go != null ? ReadString(go, "id") ?? "" : "";  // ADD THIS
-
-                    var entry = new Dictionary<string, object>
-                    {
-                        ["name"] = name,
-                        ["bp"] = bp,
-                        ["goid"] = goid,  // ADD THIS
-                        ["quickKey"] = keyChar?.ToString() ?? "",
-                        ["hotkey"] = ""
-                    };
-
-                    MergeHelpers.ExportEquipmentQuickKeys(new List<Dictionary<string, object>> { entry });
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.inventory.scrollindex", 10f, $"ScrollIndexChanged capture failed: {ex.Message}");
-                }
-            }
-        }
-
-        [HarmonyPatch]
-        public static class Patch_EquipmentLine_ScrollIndexChanged
-        {
-            static MethodBase TargetMethod()
-            {
-                var t = AccessTools.TypeByName("Qud.UI.EquipmentLine");
-                return t != null ? AccessTools.Method(t, "ScrollIndexChanged", new[] { typeof(int) }) : null;
-            }
-
-            [HarmonyPostfix]
-            static void Postfix(object __instance, int index)
-            {
-                try
-                {
-                    var context = FP(__instance, "context");
-                    var data = FP(context, "data");
-                    if (data == null) return;
-
-                    var spread = FP(data, "spread");
-                    if (spread == null) return;
-
-                    var codeAtMethod = spread.GetType().GetMethod("codeAt", new[] { typeof(int) });
-                    var charAtMethod = spread.GetType().GetMethod("charAt", new[] { typeof(int) });
-                    
-                    if (codeAtMethod == null || charAtMethod == null) return;
-
-                    var keyCode = codeAtMethod.Invoke(spread, new object[] { index });
-                    var keyChar = charAtMethod.Invoke(spread, new object[] { index });
-
-                    if (keyCode == null || (int)keyCode == 0) return;
-
-                    var itemName = ReadString(data, "name") ?? "";
-                    var bodyPart = FP(data, "bodyPart");
-                    var slotName = bodyPart != null ? ReadString(bodyPart, "Name") ?? "" : "";
-                    var go = FP(data, "go");
-                    var bp = go != null ? ReadString(go, "Blueprint") ?? "" : "";
-                    var goid = go != null ? ReadString(go, "id") ?? "" : "";
-
-                    var entry = new Dictionary<string, object>
-                    {
-                        ["name"] = itemName,
-                        ["slot"] = slotName,
-                        ["bp"] = bp,
-                        ["goid"] = goid,
-                        ["quickKey"] = keyChar?.ToString() ?? "",
-                        ["hotkey"] = ""
-                    };
-
-                    MergeHelpers.ExportEquipmentQuickKeys(new List<Dictionary<string, object>> { entry });
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.equipment.scrollindex", 10f, $"EquipmentLine ScrollIndexChanged failed: {ex.Message}");
-                }
-            }
-        }
-        
-        [HarmonyPatch]
-        public static class Patch_InventoryLine_UpdateHotkey
-        {
-            static MethodBase TargetMethod()
-            {
-                var t = AccessTools.TypeByName("Qud.UI.InventoryLine");
-                return t != null ? AccessTools.Method(t, "UpdateHotkey", new Type[] { }) : null;
-            }
-
-            static char? TryCharAt(object spread, int idx)
-            {
-                if (spread == null) return null;
-                var m = AccessTools.Method(spread.GetType(), "charAt", new[] { typeof(int) });
-                if (m == null) return null;
-                try
-                {
-                    var s = m.Invoke(spread, new object[] { idx }) as string;
-                    return string.IsNullOrEmpty(s) ? (char?)null : s[0];
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.inventory.trycharat", 10f, $"InventoryLine TryCharAt failed: {ex.Message}");
-                    return null;
+                    var type = AccessTools.TypeByName(name);
+                    if (type == null) continue;
+                    var method = AccessTools.Method(type, "UpdateHotkey", Type.EmptyTypes);
+                    if (method != null) yield return method;
                 }
             }
 
@@ -394,127 +260,13 @@ namespace QudStateExtractor.Patches
             {
                 try
                 {
-                    var context = FP(__instance, "context");
-                    var data = FP(context, "data");
-                    var spread = FP(data, "spread");
-                    var idxObj = FP(__instance, "scrollIndex");
-                    int idx = idxObj is int i ? i : 0;
-
-                    var quick = TryCharAt(spread, idx);
-                    if (quick == null) return;
-
-                    var itemName = ReadString(data, "name") ?? "";
-                    var go = FP(data, "go");
-                    var bp = ReadString(go, "Blueprint") ?? "";
-                    var goid = ReadString(go, "id") ?? "";
-
-                    var entry = new Dictionary<string, object>
-                    {
-                        ["name"] = itemName,
-                        ["bp"] = bp,
-                        ["goid"] = goid,
-                        ["quickKey"] = quick.Value.ToString(),
-                        ["hotkey"] = ""
-                    };
-
-                    MergeHelpers.ExportEquipmentQuickKeys(new List<Dictionary<string, object>> { entry });
+                    var entry = QuickKeyScraper.ExtractEquipmentLineKey(__instance);
+                    if (entry != null)
+                        MergeHelpers.ExportEquipmentQuickKeys(new List<Dictionary<string, object>> { entry }, singleLine: true);
                 }
                 catch (Exception ex)
                 {
-                    Log.WarnThrottled("menuscreens.inventory.updatehotkey", 10f, $"InventoryLine UpdateHotkey capture failed: {ex.Message}");
-                }
-            }
-        }
-
-        [HarmonyPatch]
-        public static class Patch_EquipmentLine_UpdateHotkey
-        {
-            static MethodBase TargetMethod()
-            {
-                var t = AccessTools.TypeByName("Qud.UI.EquipmentLine");
-                return t != null ? AccessTools.Method(t, "UpdateHotkey", new Type[] { }) : null;
-            }
-
-            static char? TryCharAt(object spread, int idx)
-            {
-                if (spread == null) return null;
-                var m = AccessTools.Method(spread.GetType(), "charAt", new[] { typeof(int) });
-                if (m == null) return null;
-                try
-                {
-                    var s = m.Invoke(spread, new object[] { idx }) as string;
-                    return string.IsNullOrEmpty(s) ? (char?)null : s[0];
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.equipment.trycharat", 10f, $"EquipmentLine TryCharAt failed: {ex.Message}");
-                    return null;
-                }
-            }
-
-            [HarmonyPostfix]
-            static void Postfix(object __instance)
-            {
-                try
-                {
-                    var context = FP(__instance, "context");
-                    var data = FP(context, "data");
-                    var spread = FP(data, "spread");
-                    var idxObj = FP(__instance, "scrollIndex");
-                    int idx = idxObj is int i ? i : 0;
-
-                    var quick = TryCharAt(spread, idx);
-                    if (quick == null) return;
-
-                    var itemName = ReadString(data, "name") ?? "";
-                    var go = FP(data, "go");
-                    var bp = ReadString(go, "Blueprint") ?? "";
-                    var goid = ReadString(go, "id") ?? "";
-                    var slotName = ReadString(data, "slot") ?? "";
-
-                    var entry = new Dictionary<string, object>
-                    {
-                        ["name"] = itemName,
-                        ["slot"] = slotName,
-                        ["bp"] = bp,
-                        ["goid"] = goid,
-                        ["quickKey"] = quick.Value.ToString(),
-                        ["hotkey"] = ""
-                    };
-
-                    MergeHelpers.ExportEquipmentQuickKeys(new List<Dictionary<string, object>> { entry });
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.equipment.updatehotkey", 10f, $"EquipmentLine UpdateHotkey capture failed: {ex.Message}");
-                }
-            }
-        }
-
-        // ===== Inventory/Equipment Line Additional Hotkey Capture =====
-        [HarmonyPatch]
-        public static class Patch_InventoryLine_SetData
-        {
-            static MethodBase TargetMethod()
-            {
-                var t = AccessTools.TypeByName("Qud.UI.InventoryLine");
-                return t != null ? AccessTools.Method(t, "setData") : null;
-            }
-
-            [HarmonyPostfix]
-            static void Postfix(object __instance)
-            {
-                try
-                {
-                    // Force UpdateHotkey call
-                    var updateMethod = __instance.GetType().GetMethod("UpdateHotkey",
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (updateMethod != null)
-                        updateMethod.Invoke(__instance, null);
-                }
-                catch (Exception ex)
-                {
-                    Log.WarnThrottled("menuscreens.inventory.setdata", 10f, $"InventoryLine setData hotkey refresh failed: {ex.Message}");
+                    Log.WarnThrottled("menuscreens.updatehotkey", 10f, $"UpdateHotkey capture failed: {ex.Message}");
                 }
             }
         }

@@ -7,8 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using QudStateExtractor.Core;
 using static QudStateExtractor.Core.ReflectionHelpers;
 
 namespace QudStateExtractor.Scrapers
@@ -41,7 +39,7 @@ namespace QudStateExtractor.Scrapers
 
             bottom.AddRange(ScrapeGenericBottom(window));
             
-            var deduped = LocalMenuItemHelpers.DedupMenuItems(bottom);
+            var deduped = MenuItemHelpers.DedupMenuItems(bottom);
             
             if (winType == "Qud.UI.AbilityManagerScreen")
                 return ReduceToTextHotkeyOnly(deduped);
@@ -74,7 +72,7 @@ namespace QudStateExtractor.Scrapers
                     HarvestBottomFromNavContext(scrollContext, bottom);
 
                 var mods = FP(field, "menuOptionDescriptions");
-                LocalMenuItemHelpers.HarvestMenuItems(mods, bottom);
+                MenuItemHelpers.HarvestMenuItems(mods, bottom);
             }
 
             return bottom;
@@ -90,7 +88,7 @@ namespace QudStateExtractor.Scrapers
             if (bottom.Count == 0)
             {
                 var defaults = FP(window, "defaultMenuOptions") as System.Collections.IEnumerable;
-                bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(defaults));
+                bottom.AddRange(MenuItemHelpers.HarvestMenuItems(defaults));
             }
             
             return bottom;
@@ -105,7 +103,7 @@ namespace QudStateExtractor.Scrapers
             if (horizNav != null)
             {
                 var menuOpts = FP(horizNav, "menuOptionDescriptions") as System.Collections.IEnumerable;
-                bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(menuOpts));
+                bottom.AddRange(MenuItemHelpers.HarvestMenuItems(menuOpts));
             }
             return bottom;
         }
@@ -132,7 +130,7 @@ namespace QudStateExtractor.Scrapers
                     var result = yieldMethod.Invoke(window, null);
                     if (result is System.Collections.IEnumerable enumerable)
                     {
-                        bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(enumerable));
+                        bottom.AddRange(MenuItemHelpers.HarvestMenuItems(enumerable));
                     }
                 }
             }
@@ -143,7 +141,7 @@ namespace QudStateExtractor.Scrapers
             if (navContext != null)
             {
                 var menuOpts = FP(navContext, "menuOptionDescriptions") as System.Collections.IEnumerable;
-                bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(menuOpts));
+                bottom.AddRange(MenuItemHelpers.HarvestMenuItems(menuOpts));
             }
             
             // Check the vertNav context as well
@@ -154,7 +152,7 @@ namespace QudStateExtractor.Scrapers
                 if (scrollContext != null)
                 {
                     var menuOpts = FP(scrollContext, "menuOptionDescriptions") as System.Collections.IEnumerable;
-                    bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(menuOpts));
+                    bottom.AddRange(MenuItemHelpers.HarvestMenuItems(menuOpts));
                 }
             }
             
@@ -167,10 +165,10 @@ namespace QudStateExtractor.Scrapers
 
             var ctx = FP(statusScreens, "screenGlobalContext");
             var ctxMenu = FP(ctx, "menuOptionDescriptions") as System.Collections.IEnumerable;
-            bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(ctxMenu));
+            bottom.AddRange(MenuItemHelpers.HarvestMenuItems(ctxMenu));
 
             var defaults = FP(statusScreens, "defaultMenuOptionOrder") as System.Collections.IEnumerable;
-            bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(defaults));
+            bottom.AddRange(MenuItemHelpers.HarvestMenuItems(defaults));
 
             var cs = FP(statusScreens, "CurrentScreen");
             var current = cs is int ii ? ii : 0;
@@ -179,7 +177,7 @@ namespace QudStateExtractor.Scrapers
                 var scroller = FP(statusScreens, "menuOptionScroller");
                 bottom.AddRange(HarvestMenuOptionsFromScroller(scroller));
             }
-            return LocalMenuItemHelpers.DedupMenuItems(bottom);
+            return MenuItemHelpers.DedupMenuItems(bottom);
         }
 
         private static List<Dictionary<string, object>> ScrapeTradeScreenBottom(UnityEngine.Component window)
@@ -195,7 +193,7 @@ namespace QudStateExtractor.Scrapers
             if (navContext != null)
             {
                 var menuOpts = FP(navContext, "menuOptionDescriptions") as System.Collections.IEnumerable;
-                bottom.AddRange(LocalMenuItemHelpers.HarvestMenuItems(menuOpts));
+                bottom.AddRange(MenuItemHelpers.HarvestMenuItems(menuOpts));
             }
             return bottom;
         }
@@ -206,10 +204,10 @@ namespace QudStateExtractor.Scrapers
             if (scroller == null) return list;
 
             var choices = FP(scroller, "choices");
-            LocalMenuItemHelpers.HarvestMenuItems(choices, list);
+            MenuItemHelpers.HarvestMenuItems(choices, list);
 
             var clones = FP(scroller, "selectionClones");
-            LocalMenuItemHelpers.HarvestMenuItems(clones, list);
+            MenuItemHelpers.HarvestMenuItems(clones, list);
 
             return list;
         }
@@ -219,13 +217,13 @@ namespace QudStateExtractor.Scrapers
             if (navContext == null) return;
 
             var mods = FP(navContext, "menuOptionDescriptions");
-            LocalMenuItemHelpers.HarvestMenuItems(mods, into);
+            MenuItemHelpers.HarvestMenuItems(mods, into);
 
             var controller = FP(navContext, "controller");
             if (controller != null)
             {
                 var items = FP(controller, "menuOptionDescriptions");
-                LocalMenuItemHelpers.HarvestMenuItems(items, into);
+                MenuItemHelpers.HarvestMenuItems(items, into);
             }
         }
 
@@ -242,7 +240,7 @@ namespace QudStateExtractor.Scrapers
                 if (!string.IsNullOrWhiteSpace(text) || !string.IsNullOrWhiteSpace(hot))
                 {
                     outList.Add(new Dictionary<string, object> {
-                        ["text"] = LocalStringHelpers.StripQudMarkup(text ?? ""),
+                        ["text"] = StringHelpers.StripQudMarkup(text ?? ""),
                         ["hotkey"] = hot ?? ""
                     });
                 }
@@ -311,244 +309,6 @@ namespace QudStateExtractor.Scrapers
                 outList.Add(new Dictionary<string, object> { ["text"] = text ?? "", ["hotkey"] = hot ?? "" });
             }
             return outList;
-        }
-
-        private static class LocalMenuItemHelpers
-        {
-            private static bool _controlMgrChecked;
-            private static Type _controlMgrType;
-
-            public static string GetBindingDisplayForCommand(string commandId)
-            {
-                if (string.IsNullOrEmpty(commandId))
-                {
-                    return "";
-                }
-
-                try
-                {
-                    if (!_controlMgrChecked)
-                    {
-                        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                        {
-                            _controlMgrType = asm.GetType("ControlManager", false);
-                            if (_controlMgrType != null)
-                            {
-                                break;
-                            }
-                        }
-
-                        _controlMgrChecked = true;
-                    }
-
-                    if (_controlMgrType == null)
-                    {
-                        return "";
-                    }
-
-                    MethodInfo method = null;
-                    var methods = _controlMgrType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-                    foreach (var candidate in methods)
-                    {
-                        if (candidate.Name == "getCommandInputDescription")
-                        {
-                            var parameters = candidate.GetParameters();
-                            if (parameters.Length == 5)
-                            {
-                                method = candidate;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (method == null)
-                    {
-                        return "";
-                    }
-
-                    var parameterTypes = method.GetParameters();
-                    var inputDeviceType = parameterTypes[3].ParameterType;
-                    var enumValue = inputDeviceType.IsEnum ? Enum.ToObject(inputDeviceType, 3) : null;
-                    var args = new object[] { commandId, false, false, enumValue, false };
-                    return method.Invoke(null, args) as string ?? "";
-                }
-                catch
-                {
-                    return "";
-                }
-            }
-
-            public static void HarvestMenuItems(object maybeEnumerable, List<Dictionary<string, object>> into)
-            {
-                if (maybeEnumerable == null)
-                {
-                    return;
-                }
-
-                if (maybeEnumerable is System.Collections.IDictionary dictionary)
-                {
-                    foreach (var value in dictionary.Values)
-                    {
-                        if (value != null)
-                        {
-                            into.Add(QudMenuItemToDict(value));
-                        }
-                    }
-                    return;
-                }
-
-                if (maybeEnumerable is System.Collections.IEnumerable enumerable)
-                {
-                    foreach (var entry in enumerable)
-                    {
-                        if (entry == null)
-                        {
-                            continue;
-                        }
-
-                        object candidate = entry;
-                        var valueProp = entry.GetType().GetProperty("Value", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                        if (valueProp != null && valueProp.GetIndexParameters().Length == 0)
-                        {
-                            try
-                            {
-                                candidate = valueProp.GetValue(entry, null) ?? entry;
-                            }
-                            catch
-                            {
-                            }
-                        }
-
-                        bool hasAnyText =
-                            FP(candidate, "text") is string ||
-                            FP(candidate, "Description") is string ||
-                            FP(candidate, "Text") is string ||
-                            FP(candidate, "Label") is string ||
-                            FP(candidate, "label") is string ||
-                            FP(candidate, "name") is string;
-
-                        if (hasAnyText)
-                        {
-                            into.Add(QudMenuItemToDict(candidate));
-                        }
-                    }
-                }
-            }
-
-            public static List<Dictionary<string, object>> HarvestMenuItems(object maybeEnumerable)
-            {
-                var list = new List<Dictionary<string, object>>();
-                HarvestMenuItems(maybeEnumerable, list);
-                return list;
-            }
-
-            public static List<Dictionary<string, object>> DedupMenuItems(List<Dictionary<string, object>> items)
-            {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                var outList = new List<Dictionary<string, object>>(items.Count);
-                foreach (var item in items)
-                {
-                    if (item == null)
-                    {
-                        continue;
-                    }
-
-                    var text = (item.TryGetValue("text", out var textObj) ? textObj as string : "") ?? "";
-                    var command = (item.TryGetValue("command", out var commandObj) ? commandObj as string : "") ?? "";
-                    var hotkey = (item.TryGetValue("hotkey", out var hotkeyObj) ? hotkeyObj as string : "") ?? "";
-
-                    if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(command) && string.IsNullOrWhiteSpace(hotkey))
-                    {
-                        continue;
-                    }
-                    if (text.Contains("KeyMenuOption"))
-                    {
-                        continue;
-                    }
-
-                    var key = text + "|" + command + "|" + hotkey;
-                    if (seen.Add(key))
-                    {
-                        outList.Add(item);
-                    }
-                }
-
-                return outList;
-            }
-
-            private static Dictionary<string, object> QudMenuItemToDict(object item)
-            {
-                if (item == null)
-                {
-                    return new Dictionary<string, object>();
-                }
-
-                var dict = new Dictionary<string, object>
-                {
-                    ["text"] = GetStringField(item, "text", "Description", "Text", "Label", "label", "name"),
-                    ["command"] = GetStringField(item, "command", "Command", "InputCommand", "id"),
-                    ["hotkey"] = GetStringField(item, "hotkey", "Hotkey"),
-                    ["simpleText"] = GetStringField(item, "simpleText")
-                };
-
-                if (string.IsNullOrEmpty((string)dict["hotkey"]) && !string.IsNullOrEmpty((string)dict["command"]))
-                {
-                    dict["hotkey"] = GetBindingDisplayForCommand((string)dict["command"]) ?? "";
-                }
-
-                return dict;
-            }
-
-            private static string GetStringField(object item, params string[] names)
-            {
-                foreach (var name in names)
-                {
-                    var value = FP(item, name) as string;
-                    if (value != null)
-                    {
-                        return value;
-                    }
-                }
-
-                return "";
-            }
-        }
-
-        private static class LocalStringHelpers
-        {
-            public static string StripQudMarkup(string value)
-            {
-                if (string.IsNullOrEmpty(value))
-                {
-                    return value;
-                }
-
-                var output = new System.Text.StringBuilder(value.Length);
-                int depth = 0;
-                for (int i = 0; i < value.Length; i++)
-                {
-                    if (i + 1 < value.Length && value[i] == '{' && value[i + 1] == '{')
-                    {
-                        depth++;
-                        i++;
-                        continue;
-                    }
-
-                    if (i + 1 < value.Length && value[i] == '}' && value[i + 1] == '}')
-                    {
-                        depth = Math.Max(0, depth - 1);
-                        i++;
-                        continue;
-                    }
-
-                    if (depth == 0 && !char.IsControl(value[i]))
-                    {
-                        output.Append(value[i]);
-                    }
-                }
-
-                return output.ToString().Trim();
-            }
         }
     }
 }

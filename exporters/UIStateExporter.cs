@@ -34,23 +34,22 @@ namespace QudStateExtractor.Exporters
                 var ui = UIManager.instance;
                 var win = ui != null ? ui.currentWindow : null;
 
-                // Game view identifiers (via reflection to avoid compile-time
-                // dependency on internal fields/properties).
-                string currentGameView = ReadString(gm, "CurrentGameView")
-                    ?? gm?.GetType().GetProperty("CurrentGameView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(gm, null)?.ToString();
-
+                // During world generation Qud can have no current game view.
+                // A throwing getter must not prevent publication of the remaining window facts.
+                string currentGameView = ReadString(gm, "CurrentGameView");
                 string activeGameView = ReadString(gm, "_ActiveGameView")
                     ?? ReadString(gm, "ActiveGameView");
 
                 bool isModernPopup = false;
                 if (!string.IsNullOrEmpty(currentGameView))
                 {
-                    isModernPopup = currentGameView.StartsWith("Popup:")
+                    isModernPopup = currentGameView == "PopupMessage" || currentGameView == "DynamicPopupMessage"
+                        || currentGameView.StartsWith("Popup:", StringComparison.Ordinal)
                         || currentGameView.StartsWith("ModernPopup", StringComparison.OrdinalIgnoreCase);
                 }
 
                 // Window identity and flags
-                string currentWindowName = CallString(win, "get_name");
+                string currentWindowName = ReadString(win, "name");
                 string currentWindowType = win?.GetType()?.FullName;
 
                 bool? currentWindowVisible = ReadBool(win, "Visible");
@@ -125,7 +124,7 @@ namespace QudStateExtractor.Exporters
                         }
                         catch { }
 
-                        statusScreens = new Dictionary<string, object>
+                        statusScreens = new Dictionary<string, object>(4)
                         {
                             ["current_screen_index"] = status.CurrentScreen,
                             ["active_tab"] = ss != null ? ss.GetTabString() : null,
@@ -141,7 +140,7 @@ namespace QudStateExtractor.Exporters
                     ["status_screens"] = (object)statusScreens,
                 };
 
-                var data = new Dictionary<string, object>
+                var data = new Dictionary<string, object>(10)
                 {
                     ["current_game_view"] = currentGameView,
                     ["active_game_view"] = activeGameView,

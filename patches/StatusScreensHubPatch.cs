@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using Qud.UI;
 using QudStateExtractor.Core;
@@ -22,21 +21,17 @@ namespace QudStateExtractor.Patches
     /// </summary>
     public static class StatusScreensHubPatch
     {
-        [HarmonyPatch]
-        public static class Patch_StatusScreensScreen_show
+        // Both opening the hub and changing tabs call this before the individual
+        // ShowScreen hooks merge shortcuts and bottom actions into the new record.
+        [HarmonyPatch(typeof(StatusScreensScreen), "UpdateActiveScreen")]
+        public static class Patch_StatusScreensScreen_Active
         {
-            static MethodBase TargetMethod()
-            {
-                var t = AccessTools.TypeByName("Qud.UI.StatusScreensScreen");
-                return AccessTools.Method(t, "show", new[] { typeof(int), typeof(XRL.World.GameObject) });
-            }
-
             [HarmonyPrefix]
-            static void Prefix(int __0 /*tab*/, XRL.World.GameObject __1)
+            static void Prefix(StatusScreensScreen __instance)
             {
                 try
                 {
-                    switch (__0)
+                    switch (__instance.CurrentScreen)
                     {
                         case 0: MenuExporters.ExportSkillsAndPowers(); break; // k
                         case 1: MenuExporters.ExportStatusScreen(); break;    // tab (stats)
@@ -51,7 +46,7 @@ namespace QudStateExtractor.Patches
             }
 
             [HarmonyPostfix]
-            static void Postfix(int __0 /*tab*/, XRL.World.GameObject __1)
+            static void Postfix(StatusScreensScreen __instance)
             {
                 try
                 {
@@ -61,7 +56,7 @@ namespace QudStateExtractor.Patches
                         var cleaned = BottomBarScraper.KeepTextAndHotkeyOnly(bottom);
                         
                         // Route to correct file based on tab
-                        switch (__0)
+                        switch (__instance.CurrentScreen)
                         {
                             case 0: // Skills & Powers
                                 cleaned = BottomBarScraper.FilterStatusBottom(cleaned);
@@ -80,7 +75,7 @@ namespace QudStateExtractor.Patches
                     var keys = QuickKeyScraper.ExtractFromCurrentWindow();
                     if (keys != null && keys.Count > 0)
                     {
-                        switch (__0)
+                        switch (__instance.CurrentScreen)
                         {
                             case 0: MergeHelpers.AppendKeysToFile("SKILLS_POWERS", keys); break;
                             case 2: MergeHelpers.AppendKeysToFile("EQUIPMENT_SCREEN", keys); break;
@@ -98,40 +93,21 @@ namespace QudStateExtractor.Patches
         public static class Patch_StatusScreensScreen_Update
         {
             [HarmonyPostfix]
-            static void Postfix(object __instance)
+            static void Postfix(StatusScreensScreen __instance)
             {
                 try
                 {
-                    if (!(bool)FP(FP(__instance, "navigationContext"), "IsActive"))
-                        return;
+                    // Match Qud's navigation check, including active child contexts.
+                    int tab = __instance.CurrentScreen;
+                    if ((tab != 0 && tab != 3) || __instance.updateMenuBar ||
+                        __instance.navigationContext?.IsActive(true) != true) return;
 
-                    var currentScreen = (int)(FP(__instance, "CurrentScreen") ?? -1);
-                    var updateFlag = (bool)(FP(__instance, "updateMenuBar") ?? false);
-                    
-                    if (!updateFlag)
-                    {
-                        var bottom = BottomBarScraper.ScrapeFromWindow(WindowScraper.GetCurrentWindow());
-                        if (bottom != null && bottom.Count > 0)
-                        {
-                            var cleaned = BottomBarScraper.KeepTextAndHotkeyOnly(bottom);
-                            
-                            // Route based on which screen is active
-                            switch (currentScreen)
-                            {
-                                case 0: // Skills & Powers
-                                    cleaned = BottomBarScraper.FilterStatusBottom(cleaned);
-                                    if (cleaned.Count > 0)
-                                        MergeHelpers.AppendBottomToFile("SKILLS_POWERS", cleaned);
-                                    break;
-                                    
-                                case 3: // Tinkering
-                                    cleaned = BottomBarScraper.FilterStatusBottom(cleaned);
-                                    if (cleaned.Count > 0)
-                                        MergeHelpers.AppendBottomToFile("TINKERING_SCREEN", cleaned);
-                                    break;
-                            }
-                        }
-                    }
+                    var bottom = BottomBarScraper.ScrapeFromWindow(__instance);
+                    if (bottom == null || bottom.Count == 0) return;
+                    var cleaned = BottomBarScraper.FilterStatusBottom(
+                        BottomBarScraper.KeepTextAndHotkeyOnly(bottom));
+                    if (cleaned.Count > 0)
+                        MergeHelpers.AppendBottomToFile(tab == 0 ? "SKILLS_POWERS" : "TINKERING_SCREEN", cleaned);
                 }
                 catch (Exception ex)
                 {

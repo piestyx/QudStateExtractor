@@ -29,6 +29,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -175,6 +176,7 @@ namespace MiniJSON {
                     TOKEN nextToken = NextToken;
 
                     switch (nextToken) {
+                    case TOKEN.COLON: // A colon is not consumed by NextToken.
                     case TOKEN.NONE:
                         return null;
                     case TOKEN.COMMA:
@@ -274,8 +276,13 @@ namespace MiniJSON {
                                 hex[i] = NextChar;
                             }
 
-                            s.Append((char) Convert.ToInt32(new string(hex), 16));
+                            ushort code;
+                            if (!UInt16.TryParse(new string(hex), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out code))
+                                throw new FormatException();
+                            s.Append((char) code);
                             break;
+                        default:
+                            throw new FormatException();
                         }
                         break;
                     default:
@@ -290,15 +297,12 @@ namespace MiniJSON {
             object ParseNumber() {
                 string number = NextWord;
 
-                if (number.IndexOf('.') == -1) {
-                    long parsedInt;
-                    Int64.TryParse(number, out parsedInt);
+                long parsedInt;
+                if (Int64.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedInt)) {
                     return parsedInt;
                 }
 
-                double parsedDouble;
-                Double.TryParse(number, out parsedDouble);
-                return parsedDouble;
+                return Double.Parse(number, NumberStyles.Float, CultureInfo.InvariantCulture);
             }
 
             void EatWhitespace() {
@@ -406,7 +410,7 @@ namespace MiniJSON {
             StringBuilder builder;
 
             Serializer() {
-                builder = new StringBuilder();
+                builder = new StringBuilder(512);
             }
 
             public static string Serialize(object obj) {
@@ -481,8 +485,7 @@ namespace MiniJSON {
             void SerializeString(string str) {
                 builder.Append('\"');
 
-                char[] charArray = str.ToCharArray();
-                foreach (var c in charArray) {
+                foreach (var c in str) {
                     switch (c) {
                     case '"':
                         builder.Append("\\\"");
@@ -525,7 +528,9 @@ namespace MiniJSON {
                 // They always have, I'm just letting you know.
                 // Previously floats and doubles lost precision too.
                 if (value is float) {
-                    builder.Append(((float) value).ToString("R"));
+                    var number = (float) value;
+                    if (Single.IsNaN(number) || Single.IsInfinity(number)) throw new FormatException();
+                    builder.Append(number.ToString("R", CultureInfo.InvariantCulture));
                 } else if (value is int
                     || value is uint
                     || value is long
@@ -534,10 +539,12 @@ namespace MiniJSON {
                     || value is short
                     || value is ushort
                     || value is ulong) {
-                    builder.Append(value);
+                    builder.Append(Convert.ToString(value, CultureInfo.InvariantCulture));
                 } else if (value is double
                     || value is decimal) {
-                    builder.Append(Convert.ToDouble(value).ToString("R"));
+                    var number = Convert.ToDouble(value);
+                    if (Double.IsNaN(number) || Double.IsInfinity(number)) throw new FormatException();
+                    builder.Append(number.ToString("R", CultureInfo.InvariantCulture));
                 } else {
                     SerializeString(value.ToString());
                 }

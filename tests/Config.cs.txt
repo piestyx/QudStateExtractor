@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using QudStateExtractor;
+using QudStateExtractor.Core;
+
+class Config
+{
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+
+    static void Main(string[] args)
+    {
+        string fixture = args[0];
+        string home = Path.GetFullPath("../private home " + fixture);
+        Environment.SetEnvironmentVariable("HOME", home);
+        string mod = Directory.CreateDirectory(Path.Combine(home, "registered mod")).FullName;
+        string settings = Path.Combine(mod, ".env");
+        if (fixture is "joined" or "registered" or "legacy" or "invalid" or "missing" or "no-home")
+            XRL.ModManager.Current = new XRL.ModInfo { Path = mod };
+
+        if (fixture == "joined")
+        {
+            File.WriteAllText(settings, @"
+                CURRENT_VIEW_FILE_PATH=${BASE_FILE_PATH}current_view.json
+                WORLD_FILE_PATH=${base_file_path}/world.json
+                MESSAGE_LOG_FILE_PATH=${BASE_FILE_PATH}messages.txt
+                AGENT_FILE_PATH=${HOME}/elsewhere/agent.json
+                BASE_FILE_PATH=${LOG_DIR}
+                LOG_DIR=${HOME}/gameplay/inputs");
+            var inputs = Path.Combine(home, "gameplay", "inputs");
+            Check(EnvHelper.GetEnvPath("CURRENT_VIEW_FILE_PATH") == Path.Combine(inputs, "current_view.json"), "joined view");
+            Check(EnvHelper.GetEnvPath("WORLD_FILE_PATH") == Path.Combine(inputs, "world.json"), "explicit slash");
+            Check(EnvHelper.GetEnvPath("AGENT_FILE_PATH") == Path.Combine(home, "elsewhere", "agent.json"), "absolute override");
+            ExportWriter.WriteJson("CURRENT_VIEW_FILE_PATH", new Dictionary<string, object>());
+            ExportWriter.WriteMessage("test");
+            Check(File.Exists(Path.Combine(inputs, "current_view.json")) && File.Exists(Path.Combine(inputs, "messages.txt")), "joined outputs");
+            Check(!File.Exists(inputs + "current_view.json") && !File.Exists(inputs + "messages.txt"), "sibling output");
+        }
+        else if (fixture == "legacy")
+        {
+            File.WriteAllText(settings, @"
+                # Earlier files can omit AGENT_FILE_PATH and include unused keys.
+                MOD_ID=old
+                LOG_FILE_MAX_SIZE=1
+                ENABLE_VERBOSE_LOGS=TRUE
+                WORLD_FILE_PATH=${BASE_FILE_PATH}old world.json
+                MESSAGE_LOG_FILE_PATH=${BASE_FILE_PATH}messages.txt
+                BASE_FILE_PATH=${HOME}/logs/
+                HOME=" + mod + @"
+                QUESTS_FILE_PATH=" + home + "/custom=a.json");
+            Check(EnvHelper.IsVerbose(), "verbose flag");
+            Check(EnvHelper.GetEnvPath("world_file_path") == mod + "/logs/old world.json", "forward references");
+            Check(EnvHelper.GetEnvPath("QUESTS_FILE_PATH") == home + "/custom=a.json", "file override");
+            Check(EnvHelper.GetEnvPath("AGENT_FILE_PATH") == "", "missing output");
+            Check(UnityEngine.Debug.Messages.Contains("registered by Qud"), "safe source diagnostic");
+            Check(!Directory.Exists(mod + "/logs"), "resolution created a directory");
+            ExportWriter.WriteMessage("first");
+            ExportWriter.WriteMessage("second");
+            Check(File.ReadAllLines(mod + "/logs/messages.txt").Length == 2, "legacy log size removed messages");
+        }
+        else if (fixture == "invalid")
+        {
+            Environment.SetEnvironmentVariable("UNSET", "unrelated process value");
+            File.WriteAllText(settings, @"
+                ENABLE_VERBOSE_LOGS=true
+                BASE_FILE_PATH=${HOME}/bad/${UNSET}/
+                WORLD_FILE_PATH=${BASE_FILE_PATH}world.json
+                AGENT_FILE_PATH=${HOME}/bad/${A}
+                A=${B}
+                B=${a}
+                EMPTY=
+                SELF=${SELF}
+                EMPTY_REF=${HOME}/bad/${EMPTY}
+                DIRECTORY=${HOME}/bad/folder/
+                EXISTS=${HOME}
+                RELATIVE=bad/out.json
+                UNFINISHED=${HOME}/bad/${missing
+                QUESTS_FILE_PATH=${HOME}/ok.json
+                TOO_LONG=${HOME}/bad/" + new string('ü', 128) + "\nNUL=${HOME}/bad/out\0.json");
+            foreach (var key in new[] { "WORLD_FILE_PATH", "AGENT_FILE_PATH", "EMPTY_REF", "SELF",
+                                        "DIRECTORY", "EXISTS", "RELATIVE", "UNFINISHED", "TOO_LONG", "NUL" })
+            {
+                Check(EnvHelper.GetEnvPath(key) == "", key);
+                ExportWriter.WriteJson(key, "invalid");
+            }
+            Check(!Directory.Exists("bad") && !Directory.Exists(home + "/bad"), "created invalid directory");
+            Check(EnvHelper.GetEnvPath("QUESTS_FILE_PATH") == home + "/ok.json", "independent override");
+        }
+        else if (fixture == "no-home")
+        {
+            Environment.SetEnvironmentVariable("HOME", null);
+            File.Copy("../.env.template", settings);
+            File.AppendAllText(settings, "\nWORLD_FILE_PATH=" + home + "/world.json");
+            Check(EnvHelper.GetEnvPath("AGENT_FILE_PATH") == "", "missing HOME");
+            Check(EnvHelper.GetEnvPath("WORLD_FILE_PATH") == home + "/world.json", "absolute override");
+        }
+        else if (fixture == "missing")
+        {
+            // Neither the CWD nor another copy's valid settings should be picked up.
+            Check(EnvHelper.GetEnvPath("AGENT_FILE_PATH") == "", "registered mod has no settings");
+        }
+        else
+        {
+            if (fixture == "registered") File.Copy("../.env.template", settings);
+            string folder = home + "/.config/unity3d/Freehold Games/CavesOfQud/StateLogs/";
+            string agent = folder + "agent_state.json";
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(agent, "sentinel");
+            QudStateExtractorInit.OnModInit();
+            Check(File.ReadAllText(agent) == "sentinel", "startup overwrote existing output");
+
+            int count = 0;
+            foreach (var line in File.ReadAllLines("../.env.template"))
+            {
+                if (!line.Contains("${BASE_FILE_PATH}")) continue;
+                string[] parts = line.Split('=');
+                Check(EnvHelper.GetEnvPath(parts[0]) == parts[1].Replace("${BASE_FILE_PATH}", folder), parts[0]);
+                count++;
+            }
+            Check(count == 18, "unexpected output count");
+            ExportWriter.WriteJson("AGENT_FILE_PATH", new Dictionary<string, object> { ["level"] = 4 });
+            Check(File.ReadAllText(agent).Trim() == "{\"level\":4}", "first export");
+            Check(!Directory.Exists("${HOME}"), "literal variable directory");
+        }
+        Check(!UnityEngine.Debug.Messages.Contains(home), "private path in diagnostics");
+        Console.WriteLine("Config passed: " + fixture);
+    }
+}
+
+// Offline substitutes for the game registry, Harmony and Unity logging.
+namespace XRL
+{
+    public class ModInfo { public string Path; }
+    public static class ModManager
+    {
+        public static ModInfo Current;
+        public static ModInfo GetMod(System.Reflection.Assembly assembly) => Current;
+    }
+}
+
+namespace HarmonyLib
+{
+    public class HarmonyPatch : Attribute {}
+    public class Harmony { public Harmony(string id) {} public void PatchAll() {} }
+}
+
+namespace UnityEngine
+{
+    public static class Time { public static float realtimeSinceStartup => 0; }
+    public static class Debug
+    {
+        public static string Messages = "";
+        public static void Log(string text) => Messages += text;
+        public static void LogWarning(string text) => Messages += text;
+        public static void LogError(string text) => Messages += text;
+    }
+}

@@ -1,0 +1,139 @@
+// Only the fields and methods read by the exporters under test. No game or loader is run.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+
+namespace QudStateExtractor.Core
+{
+    static class EnvHelper
+    {
+        public static string GetEnvPath(string key) => key == "" ? "" : Path.Combine(Environment.CurrentDirectory, key);
+    }
+
+    static class Log
+    {
+        public static readonly List<string> Errors = new();
+        public static void Error(string message) => Errors.Add(message);
+        public static void ErrorOnce(string key, string message) => Error(message);
+        public static void Info(string message) {}
+        public static void WarnThrottled(string key, float seconds, string message) => Error(message);
+    }
+}
+
+namespace HarmonyLib
+{
+    class HarmonyPatch : Attribute { public HarmonyPatch(params object[] args) {} }
+    class HarmonyPostfix : Attribute {}
+    class HarmonyPrefix : Attribute {}
+    static class AccessTools
+    {
+        public static Type TypeByName(string name) => Type.GetType(name);
+        public static FieldInfo Field(Type type, string name) => type.GetField(name);
+        public static MethodInfo Method(Type type, string name, Type[] args) => type.GetMethod(name, args);
+    }
+}
+
+namespace UnityEngine
+{
+    public class Component
+    {
+        public Component gameObject => this;
+        public T[] GetComponentsInChildren<T>(bool includeInactive) => Array.Empty<T>();
+        public string name => "Window";
+        public bool Visible = true;
+        public bool isCurrentWindow() => true;
+    }
+}
+
+namespace XRL.Core
+{
+    static class GameManager { public static object Instance; }
+    static class XRLCore { public static dynamic Core = new { Game = new { Player = new { Body = 1 } } }; }
+}
+namespace XRL.World { public class GameObject {} public class Cell {} }
+namespace XRL.UI { public class PickItem { public enum PickItemDialogStyle {} } }
+
+namespace Qud.UI
+{
+    class UIManager
+    {
+        public static UIManager instance = new();
+        public UnityEngine.Component currentWindow = new();
+        public Stack<object> windowStack = new();
+        public bool PassthroughOnTop() => false;
+    }
+
+    class StatusScreensScreen : UnityEngine.Component
+    {
+        public static StatusScreensScreen instance = new();
+        public int CurrentScreen = 0;
+        public List<Tab> Screens = new();
+        public class Navigation
+        {
+            public bool IsActive(bool includeChildren) => includeChildren;
+        }
+        public Navigation navigationContext = new();
+        public object screenGlobalContext = new { menuOptionDescriptions = new[] { new QudMenuItem("Close", "Esc") } };
+        public bool updateMenuBar = false;
+        public void Update() {}
+    }
+
+    class InventoryAndEquipmentStatusScreen
+    {
+        public void ShowScreen() {}
+        public void UpdateViewFromData() {}
+    }
+
+    record InventoryLineData(object spread, object go);
+    record EquipmentLineData(object spread, object bodyPart, bool showCybernetics);
+
+    interface IStatusScreen { string GetTabString(); string GetNavigationCategory(); }
+    class Tab(string label) : IStatusScreen
+    {
+        public T GetComponent<T>() => (T)(object)this;
+        public string GetTabString() => label;
+        public string GetNavigationCategory() => "Status";
+    }
+
+    public class PopupMessage : UnityEngine.Component
+    {
+        public class Text { public string text; }
+        public Text Message = new() { text = "Confirm?" };
+        public Text Title = new() { text = "Trade" };
+        public object controller = new { menuData = new[] { new QudMenuItem("Sell", "s"), new QudMenuItem("Keep", "k") } };
+        public object bottomContextController = new { items = new[] { new QudMenuItem("Cancel", "Esc") } };
+        public void Show() {}
+    }
+
+    record QudMenuItem(string text, string hotkey) { public string command => "Cmd" + text; }
+    class AbilityManagerScreen : UnityEngine.Component
+    {
+        public object hotkeyBar = new { choices = new[] { new QudMenuItem("{{Y|Bind}}", "b") } };
+    }
+}
+
+namespace QudStateExtractor.Exporters
+{
+    static class MenuExporters
+    {
+        public static void ExportPickItem(IList<XRL.World.GameObject> items, string title) {}
+        public static void ExportEquipmentMenu() {}
+        public static int LastTab;
+        public static void ExportSkillsAndPowers() => LastTab = 0;
+        public static void ExportStatusScreen() => LastTab = 1;
+        public static void ExportTinkeringMenu() => LastTab = 3;
+    }
+}
+namespace QudStateExtractor.Scrapers
+{
+    static class WindowScraper
+    {
+        public static int Lookups;
+        public static UnityEngine.Component GetCurrentWindow()
+        {
+            Lookups++;
+            return Qud.UI.UIManager.instance.currentWindow;
+        }
+    }
+}

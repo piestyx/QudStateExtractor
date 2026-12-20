@@ -15,6 +15,33 @@ namespace QudStateExtractor.Scrapers
 {
     public static class QuickKeyScraper
     {
+        // Qud uses the NUL character when a row has no shortcut.
+        internal static string QuickKey(object value)
+        {
+            string key = value?.ToString();
+            return string.IsNullOrEmpty(key) || key[0] == '\0' ? "" : key;
+        }
+
+        internal static List<Dictionary<string, object>> ExtractAbilityKeys(object screen)
+        {
+            // BeforeShow assigns all filtered rows before the window becomes current.
+            var items = FP(screen, "filteredItems") as System.Collections.IEnumerable;
+            if (items == null) return null;
+            var keys = new List<Dictionary<string, object>>();
+            foreach (var item in items)
+            {
+                var ability = FP(item, "ability");
+                if (ability == null) continue; // Category
+                keys.Add(new Dictionary<string, object>
+                {
+                    ["name"] = ReadString(ability, "DisplayName") ?? "",
+                    ["command"] = ReadString(ability, "Command") ?? "",
+                    ["quickKey"] = QuickKey(FP(item, "quickKey"))
+                });
+            }
+            return keys;
+        }
+
         public static List<Dictionary<string, object>> ExtractFromCurrentWindow()
         {
             var outList = new List<Dictionary<string, object>>();
@@ -44,14 +71,14 @@ namespace QudStateExtractor.Scrapers
                         ?? ReadString(FP(data, "skill"), "Name")
                         ?? "";
 
-                    var quick = FP(data, "quickKey")?.ToString() ?? "";
+                    var quick = QuickKey(FP(data, "quickKey"));
                     var hk = ReadString(data, "hotkeyDescription") ?? "";
 
                     if (!string.IsNullOrEmpty(name))
                     {
                         var entry = new Dictionary<string, object> {
                             ["name"] = StringHelpers.StripQudMarkup(name),
-                            ["quickKey"] = quick ?? "",
+                            ["quickKey"] = quick,
                             ["hotkey"] = hk ?? ""
                         };
 
@@ -104,6 +131,37 @@ namespace QudStateExtractor.Scrapers
             return outList;
         }
 
+        private static object EquippedItem(object item)
+        {
+            var bodyPart = FP(item, "bodyPart");
+            return ReadBool(item, "showCybernetics") == true
+                ? FP(bodyPart, "Cybernetics")
+                : FP(bodyPart, "Equipped") ?? FP(bodyPart, "DefaultBehavior");
+        }
+
+        private static string SpreadKey(object data, int row)
+        {
+            var spread = FP(data, "spread");
+            var codeAt = spread?.GetType().GetMethod("codeAt", new[] { typeof(int) });
+            if (codeAt != null && Convert.ToInt32(codeAt.Invoke(spread, new object[] { row })) == 0)
+                return "";
+            return QuickKey(CallString(spread, "charAt", row));
+        }
+
+        // Inventory lines hold the object directly. Equipment lines carry its body part.
+        internal static Dictionary<string, object> ExtractEquipmentLineKey(object line)
+        {
+            var data = FP(FP(line, "context"), "data");
+            var go = FP(data, "go") ?? EquippedItem(data);
+            var goid = ReadString(go, "IDIfAssigned") ?? ReadString(go, "id");
+            if (string.IsNullOrEmpty(goid)) return null;
+
+            if (!(FP(line, "scrollIndex") is int row)) return null;
+            var key = SpreadKey(data, row);
+            if (key.Length == 0) return null;
+            return new Dictionary<string, object> { ["goid"] = goid, ["quickKey"] = key };
+        }
+
         public static List<Dictionary<string, object>> ExtractFromFrameworkScroller(object scroller)
         {
             var outList = new List<Dictionary<string, object>>();
@@ -126,12 +184,9 @@ namespace QudStateExtractor.Scrapers
                     var go = FP(item, "go");
                     string goid = ReadString(go, "IDIfAssigned");
                     string bp = ReadString(go, "Blueprint");
-                    var spread = FP(item, "spread");
-                    string quickKey = CallString(spread, "charAt", i);
-
                     outList.Add(new Dictionary<string, object> {
                         ["name"] = name ?? "",
-                        ["quickKey"] = quickKey ?? "",
+                        ["quickKey"] = SpreadKey(item, i),
                         ["hotkey"] = "",
                         ["goid"] = goid ?? "",
                         ["bp"] = bp ?? "",
@@ -142,15 +197,12 @@ namespace QudStateExtractor.Scrapers
                 {
                     var bodyPart = FP(item, "bodyPart");
                     string slot = ReadString(bodyPart, "Name");
-                    var equipped = FP(bodyPart, "Equipped") ?? FP(bodyPart, "DefaultBehavior") ?? FP(bodyPart, "Cybernetics");
+                    var equipped = EquippedItem(item);
                     string goid = ReadString(equipped, "IDIfAssigned");
                     string name = StringHelpers.StripQudMarkup(ReadString(equipped, "DisplayName") ?? slot);
-                    var spread = FP(item, "spread");
-                    string quickKey = CallString(spread, "charAt", i);
-
                     outList.Add(new Dictionary<string, object> {
                         ["name"] = name ?? "",
-                        ["quickKey"] = quickKey ?? "",
+                        ["quickKey"] = SpreadKey(item, i),
                         ["hotkey"] = "",
                         ["slot"] = slot ?? "",
                         ["goid"] = goid ?? "",

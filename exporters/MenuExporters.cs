@@ -215,11 +215,9 @@ namespace QudStateExtractor.Exporters
                 var charStatusScreen = AccessTools.TypeByName("Qud.UI.CharacterStatusScreen");
                 if (charStatusScreen != null)
                 {
-                    // Find the active instance
-                    var activeScreens = UnityEngine.Object.FindObjectsOfType(charStatusScreen);
-                    if (activeScreens != null && activeScreens.Length > 0)
+                    var instance = UnityEngine.Object.FindFirstObjectByType(charStatusScreen);
+                    if (instance != null)
                     {
-                        var instance = activeScreens[0];
                         var horizNav = FP(instance, "horizNav");
                         if (horizNav != null)
                         {
@@ -234,7 +232,7 @@ namespace QudStateExtractor.Exporters
                     ["timestamp"] = DateTime.UtcNow.ToString("o"),
                     ["source"] = "StatusScreen",
                     ["data"] = rows,
-                    ["bottom"] = new List<Dictionary<string, object>>() // Will be filled by patch
+                    ["bottom"] = BottomBarScraper.FilterStatusBottom(bottom)
                 };
 
                 ExportWriter.WriteJson("STATUS_SCREEN", record, "Status Screen");

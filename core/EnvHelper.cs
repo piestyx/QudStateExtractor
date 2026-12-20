@@ -1,173 +1,148 @@
-// Mods/QudStateExtractor/core/EnvHelper.cs
-
-/// <summary>
-/// File to read .env file and provide environment variable access
-/// </summary>
-
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace QudStateExtractor.Core
 {
     public static class EnvHelper
     {
-        private static Dictionary<string, string> _envVars;
-        private static bool _initialized = false;
+        // Qud applies Harmony patches itself. The first exporter may run without OnModInit.
+        private static readonly Lazy<Dictionary<string, string>> Settings =
+            new Lazy<Dictionary<string, string>>(Load);
+        private static readonly Regex Reference = new Regex(@"\$\{([^{}]*)\}");
+        private static readonly ConcurrentDictionary<string, string> Paths =
+            new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Func<string, string> ValidatePath = ReadPath;
+        private static string _source;
 
-        private static void Initialize()
+        private static string FindConfig(out string source)
         {
-            if (_initialized)
-            {
-                return;
-            }
+            var assembly = Assembly.GetExecutingAssembly();
+            // Also works when Qud compiles the mod in memory and Location is empty.
+            source = "the mod folder registered by Qud";
+            string root = XRL.ModManager.GetMod(assembly)?.Path;
+            if (!string.IsNullOrEmpty(root))
+                return Path.IsPathRooted(root) ? Path.Combine(root, ".env") : null;
 
-            _initialized = true;
-            _envVars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(assembly.Location)) return null;
+            var directory = new DirectoryInfo(Path.GetDirectoryName(assembly.Location));
+            source = "the assembly folder";
+            if (directory.Name != "ModAssemblies")
+                return Path.Combine(directory.FullName, ".env");
 
+            var parent = directory.Parent;
+            if (parent == null) return null;
+            // A local build sits under the mod. Qud's compiler uses a shared folder.
+            source = "the mod folder above ModAssemblies";
+            if (parent.Name == "QudStateExtractor" || File.Exists(Path.Combine(parent.FullName, "mod.json")))
+                return Path.Combine(parent.FullName, ".env");
+            source = "Mods/QudStateExtractor";
+            return Path.Combine(parent.FullName, "Mods", "QudStateExtractor", ".env");
+        }
+
+        private static Dictionary<string, string> Load()
+        {
+            var raw = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var resolved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                string dllPath = Assembly.GetExecutingAssembly().Location;
-                string dllDir = Path.GetDirectoryName(dllPath);  // Gets ModAssemblies/
-                string gameDir = Path.GetDirectoryName(dllDir);  // Gets CavesOfQud/
-                string modsDir = Path.Combine(gameDir, "Mods");
-                string modRoot = Path.Combine(modsDir, "QudStateExtractor");
-                string envPath = Path.Combine(modRoot, ".env");
-
-                Log.Info($"DLL at: {dllPath}");
-                Log.Info($"Mod root: {modRoot}");
-                Log.Info($"Looking for .env at: {envPath}");
-
-                if (!File.Exists(envPath))
+                var file = FindConfig(out _source);
+                if (!File.Exists(file))
                 {
-                    Log.Warn($".env file not found at: {envPath}");
-                    return;
+                    Log.Warn($"Missing .env in {_source}. Copy .env.template to .env in the mod folder.");
+                    return resolved;
                 }
 
-                var lines = File.ReadAllLines(envPath);
-
-                // First pass: load all raw values
-                foreach (var line in lines)
+                foreach (string line in File.ReadAllLines(file))
                 {
-                    if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith("#"))
-                    {
-                        continue;
-                    }
-
-                    var parts = line.Split(new[] { '=' }, 2);
-                    if (parts.Length != 2)
-                    {
-                        continue;
-                    }
-
-                    var key = parts[0].Trim();
-                    var value = parts[1].Trim();
-                    _envVars[key] = value;
+                    int separator = line.IndexOf('=');
+                    if (separator < 1 || line.TrimStart().StartsWith("#")) continue;
+                    string key = line.Substring(0, separator).Trim();
+                    if (key.Length > 0) raw[key] = line.Substring(separator + 1).Trim();
                 }
 
-                // Second pass: expand variables
-                foreach (var key in new List<string>(_envVars.Keys))
-                {
-                    _envVars[key] = ExpandVariables(_envVars[key]);
-                }
-
-                Log.Info($"Successfully loaded .env from: {envPath}");
-                Log.Info($"BASE_FILE_PATH resolved to: {GetEnvVar("BASE_FILE_PATH")}");
+                // Only import HOME. Existing values in the mod's .env take precedence.
+                if (!raw.ContainsKey("HOME")) raw["HOME"] = Environment.GetEnvironmentVariable("HOME");
+                foreach (string key in raw.Keys) Resolve(key, raw, resolved, 0);
             }
             catch (Exception ex)
             {
-                Log.Error($"Failed to load .env: {ex.Message}\n{ex.StackTrace}");
+                Log.Error($"Cannot load QudStateExtractor .env ({ex.GetType().Name}).");
             }
+            return resolved;
         }
 
-        private static string ExpandVariables(string value)
+        private static string Resolve(string key, Dictionary<string, string> raw,
+            Dictionary<string, string> resolved, int depth)
         {
-            if (string.IsNullOrEmpty(value))
+            if (resolved.TryGetValue(key, out var value)) return value;
+            if (depth > 64 || !raw.TryGetValue(key, out value) || string.IsNullOrWhiteSpace(value))
+                return null;
+
+            // A second visit before expansion finishes is a cycle. Invalidate only
+            // the affected settings so that independent overrides still work.
+            resolved[key] = null;
+            bool valid = true;
+            var expanded = Reference.Replace(value, match =>
             {
-                return value;
-            }
-
-            var regex = new Regex(@"\$\{([^}]+)\}");
-            var result = value;
-
-            var matches = regex.Matches(value);
-            foreach (Match match in matches)
-            {
-                var varName = match.Groups[1].Value;
-                if (_envVars.TryGetValue(varName, out var varValue))
+                string variable = match.Groups[1].Value;
+                string part = Resolve(variable, raw, resolved, depth + 1);
+                if (part == null)
                 {
-                    varValue = ExpandVariables(varValue);
-                    result = result.Replace(match.Value, varValue);
+                    valid = false;
+                    return "";
                 }
-                else
-                {
-                    Log.Warn($"Environment variable not found: {varName}");
-                }
-            }
 
-            return result;
+                // Older templates concatenate ${BASE_FILE_PATH} and the filename.
+                int next = match.Index + match.Length;
+                if (next < value.Length && variable.Equals("BASE_FILE_PATH", StringComparison.OrdinalIgnoreCase))
+                    return part.TrimEnd('/') + (value[next] == '/' ? "" : "/");
+                return part;
+            });
+            if (!valid || expanded.Contains("${") || expanded.Length > 4095) return null;
+            return resolved[key] = expanded;
         }
 
-        // Non-initializing verbose check so Log.Info can safely be called during env bootstrap.
         internal static bool IsVerboseEnabledLoaded()
         {
-            return _envVars != null
-                && _envVars.TryGetValue("ENABLE_VERBOSE_LOGS", out var verbose)
-                && verbose.Equals("true", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static string GetEnvVar(string key, string defaultValue = "")
-        {
-            Initialize();
-            return _envVars.TryGetValue(key, out var value) ? value : defaultValue;
-        }
-
-        public static string GetEnvPath(string key)
-        {
-            Initialize();
-            var path = GetEnvVar(key);
-
-            if (string.IsNullOrEmpty(path))
-            {
-                Log.Error($"Environment variable '{key}' not found or empty in .env file. Available keys: {string.Join(", ", _envVars.Keys)}");
-                return "";
-            }
-
-            Log.InfoOnce("env-path:" + key, $"GetEnvPath({key}) = {path}");
-
-            var dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                try
-                {
-                    Directory.CreateDirectory(dir);
-                    Log.Info($"Created directory: {dir}");
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"Failed to create directory {dir}: {ex.Message}");
-                }
-            }
-
-            return path;
-        }
-
-        public static void DebugPrintAllVars()
-        {
-            Initialize();
-            Log.Info($"Loaded {_envVars.Count} environment variables:");
-            foreach (var kvp in _envVars)
-            {
-                Log.Info($"  {kvp.Key} = {kvp.Value}");
-            }
+            return Settings.IsValueCreated && IsVerbose();
         }
 
         public static bool IsVerbose()
         {
-            Initialize();
-            return IsVerboseEnabledLoaded();
+            return string.Equals(GetEnvVar("ENABLE_VERBOSE_LOGS"), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string GetEnvVar(string key, string defaultValue = "")
+        {
+            return Settings.Value.TryGetValue(key, out var value) && value != null ? value : defaultValue;
+        }
+
+        public static string GetEnvPath(string key)
+        {
+            return Paths.GetOrAdd(key, ValidatePath);
+        }
+
+        private static string ReadPath(string key)
+        {
+            string path = GetEnvVar(key);
+            Log.InfoOnce("env-source", $"Using .env from {_source}.");
+            // Check Linux path and component limits before the writer creates parents.
+            if (path.IndexOf('\0') < 0 && Path.IsPathRooted(path)
+                && Encoding.UTF8.GetByteCount(path) < 4096
+                && !Array.Exists(path.Split('/'), part => Encoding.UTF8.GetByteCount(part) > 255))
+            {
+                var name = Path.GetFileName(path);
+                if (!string.IsNullOrWhiteSpace(name) && name != "." && name != ".." && !Directory.Exists(path))
+                    return path;
+            }
+
+            Log.ErrorOnce("env:" + key, $"Check {key} in QudStateExtractor .env. Expected an absolute file path with all variables resolved.");
+            return "";
         }
     }
 }

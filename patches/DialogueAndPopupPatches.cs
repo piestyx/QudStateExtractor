@@ -7,11 +7,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using XRL.Core;
 using Qud.UI;
 using QudStateExtractor.Core;
 using QudStateExtractor.Exporters;
@@ -32,11 +30,8 @@ namespace QudStateExtractor.Patches
                     var v = FP(root, n);
                     if (v == null) continue;
 
-                    var textProp = v.GetType().GetProperty("text",
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (textProp != null && textProp.PropertyType == typeof(string))
-                        return (string)textProp.GetValue(v, null);
-
+                    var text = ReadString(v, "text");
+                    if (text != null) return text;
                     if (v is string s) return s;
                 }
                 return "";
@@ -68,6 +63,14 @@ namespace QudStateExtractor.Patches
                 var tQudMenuItem = AccessTools.TypeByName("Qud.UI.QudMenuItem")
                                 ?? AccessTools.TypeByName("QudMenuItem");
                 if (tQudMenuItem == null) return outList;
+
+                // The controller normally supplies the collection itself, including arrays.
+                if (root is System.Collections.IEnumerable direct)
+                {
+                    foreach (var item in direct)
+                        if (tQudMenuItem.IsInstanceOfType(item)) outList.Add(MenuItemToDict(item));
+                    if (outList.Count > 0) return outList;
+                }
 
                 var collections = new List<object>();
                 var ht = root.GetType();
@@ -136,15 +139,12 @@ namespace QudStateExtractor.Patches
             {
                 try
                 {
-                    if (XRLCore.Core?.Game?.Player?.Body == null) return;
-                    
+                    // Main-menu confirmations have no player body.
                     var cleanMessage = __instance.Message?.text ?? "";
 
-                    string title = "";
-                    {
-                        var ctrl = __instance.controller;
-                        title = TryReadTextLike(ctrl, "titleText", "title", "header");
-                    }
+                    string title = TryReadTextLike(__instance, "Title");
+                    if (string.IsNullOrEmpty(title))
+                        title = TryReadTextLike(__instance.controller, "titleText", "title", "header");
 
                     string[] optionTexts = Array.Empty<string>();
                     {
@@ -160,7 +160,10 @@ namespace QudStateExtractor.Patches
                     {
                         var ctrl = __instance.controller;
                         object bottomCtrl =
+                            FP(__instance, "bottomContextController") ??
                             FP(ctrl, "bottomContextController") ??
+                            FP(ctrl, "menuBottomContext") ??
+                            FP(ctrl, "bottomContextOptions") ??
                             FP(ctrl, "contextController") ??
                             FP(ctrl, "contextMenu") ??
                             FP(ctrl, "bottom") ??
@@ -195,17 +198,7 @@ namespace QudStateExtractor.Patches
                         }
                     }
 
-                    {
-                        bottom = MenuItemHelpers.DedupMenuItems(bottom);
-                        var slim = BottomBarScraper.KeepTextAndHotkeyOnly(bottom.Cast<object>());
-                        
-                        // ONLY export equipment bottom if this popup is from the equipment screen
-                        if (__instance.GetType().FullName == "Qud.UI.InventoryAndEquipmentStatusScreen")
-                        {
-                            slim = BottomBarScraper.FilterEquipmentBottom(slim);
-                            MergeHelpers.ExportEquipmentBottom(slim);
-                        }
-                    }
+                    bottom = MenuItemHelpers.DedupMenuItems(bottom);
 
                     var record = new Dictionary<string, object>
                     {

@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Qud.UI;
+using QudStateExtractor.Core;
+using QudStateExtractor.Exporters;
+using QudStateExtractor.Patches;
+using QudStateExtractor.Scrapers;
+using XRL.Core;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+
+static class Outputs
+{
+    static void Require(bool outcome, string message)
+    {
+        if (!outcome) throw new Exception(message);
+    }
+
+    static JsonElement Read(string key) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(key));
+
+    sealed class Loading
+    {
+        public string CurrentGameView => throw new InvalidOperationException("No active view");
+        public string ActiveGameView => "Loading";
+    }
+
+    static void Views()
+    {
+        const string path = "CURRENT_VIEW_FILE_PATH";
+        var ui = UIManager.instance;
+        var status = StatusScreensScreen.instance;
+        status.Screens.Add(new Tab("Equipment"));
+        status.Screens.Add(new Tab("Skills"));
+        ui.currentWindow = status;
+        GameManager.Instance = new Loading();
+        UIStateExporter.ExportCurrentView();
+        var loading = Read(path).GetProperty("data");
+        Require(loading.GetProperty("current_game_view").ValueKind == JsonValueKind.Null &&
+            loading.GetProperty("active_game_view").GetString() == "Loading", "loading view");
+        var normal = new { CurrentGameView = "StatusScreensScreen", ActiveGameView = "Game" };
+        var popup = new { CurrentGameView = "Popup:Trade", ActiveGameView = "Trade" };
+        GameManager.Instance = normal;
+        for (int i = 0; i < 50; i++) UIStateExporter.ExportCurrentView();
+        var original = Read(path);
+        var before = original.GetProperty("data").GetRawText();
+        var previous = original.GetProperty("timestamp").GetDateTime();
+        long bytes = 0;
+        const int frames = 501;
+        for (int i = 0; i < frames; i++)
+        {
+            bool isPopup = i == frames / 2;
+            GameManager.Instance = isPopup ? popup : normal;
+            ui.currentWindow = isPopup ? new PopupMessage() : status;
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            UIStateExporter.ExportCurrentView();
+            bytes += GC.GetAllocatedBytesForCurrentThread() - start;
+            var view = Read(path);
+            var stamp = view.GetProperty("timestamp").GetDateTime();
+            Require(stamp > previous, "stale timestamp");
+            previous = stamp;
+            var data = view.GetProperty("data");
+            Require(data.GetProperty("is_modern_popup").GetBoolean() == isPopup, "lost popup or return");
+            Require(isPopup ? data.GetProperty("active_game_view").GetString() == "Trade" : data.GetRawText() == before, "changed view");
+        }
+        status.CurrentScreen = 1;
+        UIStateExporter.ExportCurrentView();
+        var screen = Read(path).GetProperty("data").GetProperty("subview").GetProperty("status_screens");
+        Require(screen.GetProperty("current_screen_index").GetInt32() == 1 && screen.GetProperty("active_tab").GetString() == "Skills", "tab");
+        Console.WriteLine($"{frames} fresh frames including one popup, {bytes / frames} bytes allocated per export");
+    }
+
+    static void Status()
+    {
+        var method = typeof(StatusScreensHubPatch.Patch_StatusScreensScreen_Update)
+            .GetMethod("Postfix", BindingFlags.NonPublic | BindingFlags.Static);
+        var update = method.CreateDelegate<Action<StatusScreensScreen>>();
+        var status = StatusScreensScreen.instance;
+        UIManager.instance.currentWindow = status;
+        var open = typeof(StatusScreensHubPatch.Patch_StatusScreensScreen_Active)
+            .GetMethod("Prefix", BindingFlags.NonPublic | BindingFlags.Static)
+            .CreateDelegate<Action<StatusScreensScreen>>();
+        foreach (int tab in new[] { 0, 3, 1, 0 })
+        {
+            status.CurrentScreen = tab;
+            MenuExporters.LastTab = -1;
+            open(status);
+            Require(MenuExporters.LastTab == tab, "missing export on tab switch");
+        }
+        status.CurrentScreen = 2;
+        for (int i = 0; i < 50; i++) update(status);
+        WindowScraper.Lookups = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 500; i++)
+        {
+            status.CurrentScreen = 1 + i % 2;
+            update(status);
+        }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Console.WriteLine($"500 status/equipment frames, {WindowScraper.Lookups} window lookups, {bytes / 500} bytes per update");
+        Require(WindowScraper.Lookups == 0, "unused status scrape");
+        foreach (var (tab, file) in new[] { (0, "SKILLS_POWERS"), (3, "TINKERING_SCREEN") })
+        {
+            status.CurrentScreen = tab;
+            update(status);
+            var bottom = Read(file).GetProperty("bottom");
+            Require(bottom.GetArrayLength() == 1 && bottom[0].GetProperty("text").GetString() == "Close" &&
+                bottom[0].GetProperty("hotkey").GetString() == "Esc", file + " bottom");
+        }
+    }
+
+    static void Reader()
+    {
+        const string path = "AGENT_FILE_PATH";
+        var a = new { n = 1, value = new string('a', 16000) };
+        var b = new { n = 2, value = new string('b', 30000) };
+        Row Record(int n, string value) => new() { ["n"] = n, ["value"] = value };
+        var first = Record(a.n, a.value);
+        var second = Record(b.n, b.value);
+        ExportWriter.WriteJson(path, first);
+        int reads = 0;
+        using var stop = new CancellationTokenSource();
+        using var started = new ManualResetEventSlim();
+        var reader = Task.Run(() => {
+            do
+            {
+                var data = Read(path);
+                var n = data.GetProperty("n").GetInt32();
+                var value = data.GetProperty("value").GetString();
+                Require((n == 1 && value == a.value) || (n == 2 && value == b.value), "partial record");
+                reads++;
+                started.Set();
+            }
+            while (!stop.IsCancellationRequested);
+        });
+        Require(started.Wait(TimeSpan.FromSeconds(3)), "reader did not start");
+        for (int i = 0; i < 201; i++)
+            ExportWriter.WriteJson(path, i % 2 == 0 ? second : first);
+        stop.Cancel();
+        reader.GetAwaiter().GetResult();
+        Require(reads > 1 && Read(path).GetProperty("n").GetInt32() == 2, "concurrent reads");
+        Console.WriteLine($"201 replacements, {reads} complete reads");
+    }
+
+    static void Merges()
+    {
+        const string path = "STATUS_SCREEN";
+        var keys = new List<Row> { new() { ["name"] = "Skill", ["quickKey"] = "s" } };
+        var bottom = new List<Row> { new() { ["text"] = "Learn", ["hotkey"] = "Enter" } };
+        foreach (string old in new[] { null, "[", "[]", "[1:]", "null", "{", "42", """{"a":"\uZZZZ"}""",
+                                      """{"x":"\u-123"}""", """{"x":"\q"}""", """{"x":"\u0""", """{"x":"\""" })
+        {
+            if (old != null) File.WriteAllText(path, old);
+            MergeHelpers.AppendKeysToFile(path, keys);
+            Require(Read(path).GetProperty("keys")[0].GetProperty("quickKey").GetString() == "s", "missing or malformed merge");
+        }
+        File.WriteAllText(path, "{\"data\":[{\"name\":\"Skill\",\"selected\":true}]}");
+        Parallel.Invoke(() => MergeHelpers.AppendKeysToFile(path, keys), () => MergeHelpers.AppendBottomToFile(path, bottom));
+        var record = Read(path);
+        Require(record.GetProperty("keys")[0].GetProperty("name").GetString() == "Skill" &&
+            record.GetProperty("data")[0].GetProperty("selected").GetBoolean() &&
+            record.GetProperty("bottom")[0].GetProperty("hotkey").GetString() == "Enter", "lost merge");
+    }
+
+    class Spread
+    {
+        public int codeAt(int n) => n < 2 ? n + 1 : 0;
+        public char charAt(int n) => "ab"[n];
+    }
+
+    static void Menus()
+    {
+        const string path = "EQUIPMENT_SCREEN";
+        var bottom = new List<Row> { new() { ["text"] = "Equip", ["hotkey"] = "e" } };
+        File.WriteAllText(path, "{\"data\":[{\"goid\":\"1\",\"id\":\"\"},{\"goid\":\"2\",\"id\":\"\"}]}");
+        MergeHelpers.ExportEquipmentBottom(bottom);
+        var spread = new Spread();
+        var inventoryRow = new InventoryLineData(spread, new { IDIfAssigned = "1" });
+        var inventory = new { context = new { data = inventoryRow }, scrollIndex = 0 };
+        var bodyPart = new { Equipped = new { IDIfAssigned = "2" }, Cybernetics = new { IDIfAssigned = "3" } };
+        var equipmentRow = new EquipmentLineData(spread, bodyPart, false);
+        var equipment = new { context = new { data = equipmentRow }, scrollIndex = 1 };
+        var cybernetics = new { context = new { data = equipmentRow with { showCybernetics = true } }, scrollIndex = 1 };
+        var first = QuickKeyScraper.ExtractEquipmentLineKey(inventory);
+        var second = QuickKeyScraper.ExtractEquipmentLineKey(equipment);
+        Require(QuickKeyScraper.ExtractEquipmentLineKey(equipment with { scrollIndex = 2 }) == null, "unassigned key");
+        Require((string)QuickKeyScraper.ExtractEquipmentLineKey(cybernetics)["goid"] == "3", "implant key used equipped item");
+        var scroller = new { choices = new object[] { inventoryRow, cybernetics.context.data, equipmentRow } };
+        var all = QuickKeyScraper.ExtractFromFrameworkScroller(scroller);
+        Require((string)all[0]["quickKey"] == "a" && (string)all[1]["quickKey"] == "b" &&
+            (string)all[1]["goid"] == "3" && (string)all[2]["quickKey"] == "", "scroller keys");
+        MergeHelpers.ExportEquipmentQuickKeys(new() { first }, singleLine: true);
+        MergeHelpers.ExportEquipmentQuickKeys(new() { second }, singleLine: true);
+        var menu = Read(path);
+        Require(menu.GetProperty("data")[0].GetProperty("id").GetString() == "a" &&
+            menu.GetProperty("data")[1].GetProperty("id").GetString() == "b" &&
+            menu.GetProperty("bottom")[0].GetProperty("text").GetString() == "Equip", "lost key or bottom");
+        MergeHelpers.ExportEquipmentQuickKeys(new() { second });
+        Require(Read(path).GetProperty("data")[0].GetProperty("id").GetString() == "", "stale key on refresh");
+
+        File.WriteAllText("ABILITY_MENU", """{"data":[{"command":"Cmd1"},{"command":"Cmd2"}]}""");
+        File.WriteAllText("TINKERING_SCREEN", """{"data":[{"name":"Item1"},{"name":"Item2"}]}""");
+        foreach (var row in new[] { first, second })
+        {
+            row["command"] = "Cmd" + row["goid"];
+            row["name"] = "Item" + row["goid"];
+            MergeHelpers.ExportAbilityMenuHotkeys(new() { row }, singleLine: true);
+            MergeHelpers.ExportTinkeringQuickKeys(new() { row });
+        }
+        foreach (var file in new[] { "ABILITY_MENU", "TINKERING_SCREEN" })
+        {
+            var data = Read(file).GetProperty("data");
+            Require(data[0].GetProperty("id").GetString() == "a" && data[1].GetProperty("id").GetString() == "b", file);
+        }
+
+        File.WriteAllText("ABILITY_MENU", """{"data":[{"command":"Cmd1","name":"{{W|Run}}"},{"command":"Cmd2","name":"Jump"}]}""");
+        var run = new { ability = new { DisplayName = "Run", Command = "Cmd1" }, quickKey = 'a' };
+        var jump = new { ability = new { DisplayName = "Jump", Command = "Cmd2" }, quickKey = '\0' };
+        var screen = new { filteredItems = new object[] { new { category = "Movement" }, run, jump } };
+        var bindings = QuickKeyScraper.ExtractAbilityKeys(screen);
+        Require(bindings.Count == 2 && (string)bindings[1]["quickKey"] == "", "unassigned ability or category");
+        MergeHelpers.ExportAbilityMenuHotkeys(bindings);
+        Require(Read("ABILITY_MENU").GetProperty("data")[0].GetProperty("id").GetString() == "a", "initial ability key");
+        bindings[0]["quickKey"] = "b";
+        MergeHelpers.ExportAbilityMenuHotkeys(bindings);
+        var abilities = Read("ABILITY_MENU").GetProperty("data");
+        Require(abilities[0].GetProperty("id").GetString() == "b" && abilities[1].GetProperty("id").GetString() == "",
+            "ability refresh lost the marked-up label or assigned a NUL key");
+        MergeHelpers.ExportAbilityMenuHotkeys(new());
+        Require(Read("ABILITY_MENU").GetProperty("data")[0].GetProperty("id").GetString() == "", "stale filtered ability");
+
+        File.WriteAllText("TRADE_SCREEN", """{"left_side":[{"goid":"1","blueprint":"Knife"},{"goid":"2","blueprint":"Knife"}]}""");
+        first["bp"] = second["bp"] = "Knife";
+        MergeHelpers.ExportTradeQuickKeys(new() { first }, 0);
+        MergeHelpers.ExportTradeQuickKeys(new() { second }, 0);
+        var rows = Read("TRADE_SCREEN").GetProperty("left_side");
+        Require(rows[0].GetProperty("id").GetString() == "a" && rows[1].GetProperty("id").GetString() == "b", "trade keys");
+    }
+
+    static void Labels()
+    {
+        Require(StringHelpers.StripQudMarkup("{{Y|Drop {{C|all}} items}}") == "Drop all items", "nested markup");
+        var items = BottomBarScraper.ScrapeFromWindow(new AbilityManagerScreen());
+        Require(items.Count == 1 && (string)items[0]["text"] == "Bind" && (string)items[0]["hotkey"] == "b", "label and hotkey");
+        var screen = new { listItems = new[] { new { go = new { DisplayName = "{{Y|Knife}}", ID = "1" }, hotkeyDescription = "k" } } };
+        var keys = QuickKeyScraper.ExtractFromPickGameObjectScreen(screen);
+        Require((string)keys[0]["name"] == "Knife" && (string)keys[0]["quickKey"] == "k", "pick item label");
+    }
+
+    static void Popup()
+    {
+        GameManager.Instance = new { CurrentGameView = "DynamicPopupMessage", ActiveGameView = "DynamicPopupMessage" };
+        UIStateExporter.ExportCurrentView();
+        Require(Read("CURRENT_VIEW_FILE_PATH").GetProperty("data").GetProperty("is_modern_popup").GetBoolean(),
+            "dynamic popup over main menu");
+        GameManager.Instance = new { CurrentGameView = "PopupMessage" };
+        UIStateExporter.ExportCurrentView();
+        Require(Read("CURRENT_VIEW_FILE_PATH").GetProperty("data").GetProperty("is_modern_popup").GetBoolean(),
+            "player popup");
+        XRLCore.Core = null;
+        DialogueAndPopupPatches.Patch_PopupMessage_Show.Postfix(new PopupMessage());
+        var popup = Read("POPUP_FILE_PATH");
+        Require(popup.GetProperty("text").GetString() == "Confirm?" &&
+            popup.GetProperty("title").GetString() == "Trade" &&
+            popup.GetProperty("options").GetRawText() == "[\"Sell\",\"Keep\"]" &&
+            popup.GetProperty("bottom")[0].GetProperty("hotkey").GetString() == "Esc", "popup");
+    }
+
+    static void Numbers()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        const string path = "TRADE_SCREEN";
+        ExportWriter.WriteJson(path, new Row { ["value"] = 3.75, ["price"] = 1e-8 });
+        ExportWriter.MergeAndWrite(path, root => root["count"] = 1);
+        var trade = Read(path);
+        Require(trade.GetProperty("value").GetDouble() == 3.75 && trade.GetProperty("price").GetDouble() == 1e-8, "locale");
+    }
+
+    static void Messages()
+    {
+        const string path = "MESSAGE_LOG_FILE_PATH";
+        ExportWriter.WriteMessage("Hello");
+        ExportWriter.WriteMessage("You died?");
+        var lines = File.ReadAllLines(path);
+        Require(lines.Length == 2 && lines[0].EndsWith("] Hello") && lines[1].EndsWith("] You died?"), "append");
+        ExportWriter.WriteMessage("You died.");
+        ExportWriter.WriteMessage("Next game");
+        lines = File.ReadAllLines(path);
+        Require(lines.Length == 2 && lines[0].EndsWith("] [System] Log reset on player death.") &&
+            lines[1].EndsWith("] Next game"), "death reset");
+    }
+
+    static void ProtectedFiles()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        const string path = "private.json";
+        const UnixFileMode owner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        File.WriteAllText(path, "{}");
+        File.SetUnixFileMode(path, owner);
+        ExportWriter.WriteJson(path, new Row { ["private"] = true });
+        Require(File.GetUnixFileMode(path) == owner && Read(path).GetProperty("private").GetBoolean(), "private mode changed");
+        File.CreateSymbolicLink("link.json", path);
+        ExportWriter.WriteJson("link.json", new Row());
+        Require(Log.Errors.Count == 1 && new FileInfo("link.json").LinkTarget == path &&
+            Read(path).GetProperty("private").GetBoolean(), "overwrote symbolic link");
+        Log.Errors.Clear();
+    }
+
+    static void Failure()
+    {
+        const string folder = "test exports";
+        const string path = folder + "/state.json";
+        ExportWriter.WriteJson(path, new Row { ["original"] = true });
+        foreach (object value in new object[] { double.NaN, float.PositiveInfinity, double.NegativeInfinity })
+            ExportWriter.WriteJson(path, new Row { ["invalid"] = value });
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try { ExportWriter.WriteJson(path, new Row { ["lost"] = true }); }
+        finally { File.SetAttributes(path, FileAttributes.Normal); }
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            ExportWriter.MergeAndWrite(path, root => root["lost"] = true);
+        Directory.CreateDirectory(folder + "/occupied");
+        ExportWriter.WriteJson(folder + "/occupied", new Row());
+        Require(Log.Errors.Count == 6, "missing failure diagnostic");
+        Log.Errors.Clear();
+        Require(Read(path).GetRawText() == """{"original":true}""" &&
+            Directory.GetFiles(folder).Length == 1, "lost original or leaked staging file");
+        ExportWriter.WriteJson(path, new Row { ["retry"] = true });
+        Require(Read(path).GetProperty("retry").GetBoolean(), "retry");
+    }
+
+    static void Main(string[] args)
+    {
+        Action[] tests = { Views, Status, Reader, Merges, Menus, Labels, Popup, Messages, Numbers, ProtectedFiles, Failure };
+        foreach (string name in args)
+            Require(Array.Exists(tests, test => test.Method.Name == name), "Unknown check " + name);
+        foreach (var test in tests)
+        {
+            if (args.Length != 0 && Array.IndexOf(args, test.Method.Name) < 0) continue;
+            test();
+            Require(Log.Errors.Count == 0, string.Join(Environment.NewLine, Log.Errors));
+            Console.WriteLine("Passed " + test.Method.Name);
+        }
+    }
+}
