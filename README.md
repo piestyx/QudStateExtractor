@@ -1,6 +1,8 @@
 ![Qud State Extractor](assets/readme_banner.jpg)
 
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://learn.microsoft.com/en-us/dotnet/) [![language](https://img.shields.io/badge/language-C%23-239120)](https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/overview) [![OS](https://img.shields.io/badge/OS-Linux-0078D4)](https://kernel.org) [![CPU](https://img.shields.io/badge/CPU-x86__64-FF8C00)](#getting-it-running-on-linux)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://learn.microsoft.com/en-us/dotnet/) [![language](https://img.shields.io/badge/language-C%23-239120)](https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/overview) [![OS](https://img.shields.io/badge/OS-Linux-0078D4)](https://kernel.org) [![CPU](https://img.shields.io/badge/CPU-x86__64-FF8C00)](#getting-it-running-on-linux) [![Licence](https://img.shields.io/badge/licence-0BSD-207164)](LICENSE)
+
+<img src="assets/caves-of-qud.svg" align="right" width="80" height="80" alt="">
 
 # Qud State Extractor
 
@@ -39,14 +41,10 @@ This writes `ModAssemblies/QudStateExtractor.dll` in the checkout. I use the sou
 ./tests/outputs.sh
 ```
 
-## Notices
+## Licence and credits
 
-[MiniJSON](core/MiniJSON.cs) is by Calvin Rien. Its MIT licence is included in the source.
+I first released Qud State Extractor on 24 June 2025. My code, documentation and [water flask icon](assets/caves-of-qud.svg) are under [0BSD](LICENSE). You can use, change and share them, including commercially, without crediting me.
 
-The original project notices are retained here pending clarification.
+[MiniJSON](core/MiniJSON.cs) is by Calvin Rien, based on work by Patrick van Bergen. Keep its MIT notice when redistributing it, including in a compiled mod.
 
-> Free for Non-Commercial Use
->
-> MIT-style. Fork it, adapt it, use it.
-
-Created by **piestyx** and first released on **2025-06-24**.
+This is an unofficial mod for [Caves of Qud](https://www.cavesofqud.com/) by Freehold Games. The licence excludes the game, text from the game in exports, and the [game art and logo](https://www.cavesofqud.com/press-kit/) in the banner.
