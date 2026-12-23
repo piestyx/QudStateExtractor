@@ -1,8 +1,10 @@
+<p align="center">
+  <a href="https://piestyx.dev/game-mods/caves-of-qud/"><img src="assets/caves-of-qud.png" width="96" height="96" alt="Qud State Extractor on piestyx.dev"></a>
+</p>
+
 ![Qud State Extractor](assets/readme_banner.jpg)
 
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://learn.microsoft.com/en-us/dotnet/) [![language](https://img.shields.io/badge/language-C%23-239120)](https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/overview) [![OS](https://img.shields.io/badge/OS-Linux-0078D4)](https://kernel.org) [![CPU](https://img.shields.io/badge/CPU-x86__64-FF8C00)](#getting-it-running-on-linux) [![Licence](https://img.shields.io/badge/licence-0BSD-207164)](LICENSE)
-
-<br><img src="assets/caves-of-qud.svg" align="center" width="80" height="80" alt=""><br>
 
 # Qud State Extractor
 
